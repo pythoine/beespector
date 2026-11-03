@@ -1,0 +1,22 @@
+{
+  "id": "beespector",
+  "name": "Beespector",
+  "description": "Read-only binary, hexadecimal and file-inspection utility.",
+  "component_kind": "reader",
+  "extensions": [],
+  "portable_command": [
+    "main.py"
+  ],
+  "icon": "beespector/assets/icons/beespector.png",
+  "version": "0.0.4",
+  "publisher": "brunonlinespace",
+  "repository": "https://github.com/brunonlinespace/beespector",
+  "desktop_id": "io.github.brunonlinespace.beespector",
+  "tagline": "Friendly. Fast. Focused.",
+  "publisher_id": "brunonlinespace",
+  "capabilities": {
+    "routing": false,
+    "open": true,
+    "create": false
+  }
+}

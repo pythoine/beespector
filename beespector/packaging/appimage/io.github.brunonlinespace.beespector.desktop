@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Beespector
+Comment=Read-only binary and hexadecimal inspector
+Exec=beespector %F
+Icon=beespector
+Terminal=false
+Categories=Utility;Viewer;
+MimeType=application/octet-stream;
+StartupNotify=true
+StartupWMClass=beespector
