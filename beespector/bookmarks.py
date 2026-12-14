@@ -10,6 +10,7 @@ import hashlib, json, os
 from pathlib import Path
 from .byte_source import ByteSource
 from .settings import config_path
+from .persistence import json_transaction, write_json
 
 BLOCK = 64 * 1024
 MAX_LABEL = 200
@@ -38,17 +39,18 @@ class Bookmark:
 
 class BookmarkStore:
     def __init__(self, path: Path | None = None):
-        self.path = path or bookmarks_path(); self.data = self._load()
+        self.path = path or bookmarks_path()
     def _load(self) -> dict:
         try: raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError): raw = {}
-        return raw if isinstance(raw, dict) else {}
-    def _save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp"); tmp.write_text(json.dumps(self.data, indent=2, sort_keys=True)+"\n", encoding="utf-8"); os.replace(tmp, self.path)
-    def list(self, fingerprint: str, size: int) -> list[Bookmark]:
-        node = self.data.get(fingerprint, {})
-        if not isinstance(node, dict) or int(node.get("size", -1)) != int(size): return []
+        except FileNotFoundError: return {}
+        if not isinstance(raw, dict): raise ValueError("Invalid bookmark database")
+        return raw
+    @staticmethod
+    def _rows(data, fingerprint, size):
+        node = data.get(fingerprint, {})
+        try:
+            if not isinstance(node, dict) or int(node.get("size", -1)) != int(size): return []
+        except (ValueError, TypeError): return []
         rows = node.get("bookmarks", []); out=[]
         if isinstance(rows, list):
             for row in rows:
@@ -56,16 +58,22 @@ class BookmarkStore:
                     try:
                         off=int(row.get("offset")); label=str(row.get("label", ""))[:MAX_LABEL]
                         if 0 <= off < size: out.append(Bookmark(off,label))
-                    except Exception: pass
+                    except (ValueError, TypeError): pass
         return sorted(out, key=lambda b: b.offset)
+    def list(self, fingerprint: str, size: int) -> list[Bookmark]:
+        return self._rows(self._load(), fingerprint, size)
     def add(self, fingerprint: str, size: int, offset: int, label: str=""):
-        rows=self.list(fingerprint,size); label=str(label or "")[:MAX_LABEL]
-        rows=[b for b in rows if b.offset != offset]; rows.append(Bookmark(offset,label)); rows=sorted(rows,key=lambda b:b.offset)[:MAX_BOOKMARKS_PER_FILE]
-        self.data[fingerprint]={"size":int(size),"bookmarks":[{"offset":b.offset,"label":b.label} for b in rows]}; self._save()
+        if not 0 <= offset < size: raise ValueError("Bookmark outside source")
+        with json_transaction(self.path):
+            data=self._load(); rows=self._rows(data,fingerprint,size)
+            rows=[b for b in rows if b.offset != offset]; rows.append(Bookmark(offset,str(label or "")[:MAX_LABEL])); rows=sorted(rows,key=lambda b:b.offset)[:MAX_BOOKMARKS_PER_FILE]
+            data[fingerprint]={"size":int(size),"bookmarks":[{"offset":b.offset,"label":b.label} for b in rows]}; write_json(self.path,data)
     def remove(self, fingerprint: str, size: int, offset: int):
-        rows=[b for b in self.list(fingerprint,size) if b.offset != offset]
-        if rows: self.data[fingerprint]={"size":int(size),"bookmarks":[{"offset":b.offset,"label":b.label} for b in rows]}
-        else: self.data.pop(fingerprint,None)
-        self._save()
+        with json_transaction(self.path):
+            data=self._load(); rows=[b for b in self._rows(data,fingerprint,size) if b.offset != offset]
+            if rows: data[fingerprint]={"size":int(size),"bookmarks":[{"offset":b.offset,"label":b.label} for b in rows]}
+            else: data.pop(fingerprint,None)
+            write_json(self.path,data)
     def clear(self, fingerprint: str):
-        self.data.pop(fingerprint,None); self._save()
+        with json_transaction(self.path):
+            data=self._load(); data.pop(fingerprint,None); write_json(self.path,data)

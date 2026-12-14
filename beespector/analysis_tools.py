@@ -9,8 +9,9 @@ import math
 import os
 from pathlib import Path
 import zlib
-from typing import Callable
+from typing import Callable, Iterable
 from .byte_source import ByteSource
+from .persistence import atomic_output
 
 MAX_RESULTS = 10_000
 
@@ -145,31 +146,52 @@ def find_repeated_runs(source: ByteSource, minimum: int = 16, *, max_results: in
     return results
 
 
+
+def _distinct_export_target(source: ByteSource, target: str | Path,
+                            protected_sources: Callable[[], Iterable[ByteSource]] | None) -> Path:
+    """Refuse aliases of any file currently open for inspection."""
+    target_path=source.assert_distinct_target(target)
+    if protected_sources is not None:
+        for other in protected_sources():
+            if other is source or other.closed: continue
+            if other.same_file(target_path) or target_path.resolve()==other.path:
+                raise ValueError("The export target cannot be another open inspected file or a link to it.")
+    return target_path
+
+
+def atomic_write_bytes(source: ByteSource, target: str | Path, data: bytes, *,
+                       protected_sources: Callable[[], Iterable[ByteSource]] | None = None) -> None:
+    """Atomically write derived data to a target distinct from the inspected source."""
+    target_path=_distinct_export_target(source,target,protected_sources)
+    def validate():
+        source.verify_unchanged()
+        _distinct_export_target(source,target_path,protected_sources)
+    with atomic_output(target_path,validate=validate) as out:
+        out.write(bytes(data))
+
 def export_range(source: ByteSource, start: int, length: int, target: str | Path, *, chunk_size: int = 1024*1024,
                  progress: Callable[[int,int], None] | None = None,
-                 cancelled: Callable[[], bool] | None = None) -> None:
-    """Export a selected byte range to a new file without modifying source."""
+                 cancelled: Callable[[], bool] | None = None,
+                 protected_sources: Callable[[], Iterable[ByteSource]] | None = None) -> None:
+    """Export a selected byte range atomically without modifying the source.
+
+    Existing source-path, symlink and hard-link aliases are refused. A unique
+    temporary file is created in the destination directory and replaced into
+    place only after the complete source range has been read and the source
+    snapshot has been re-verified.
+    """
     if start < 0 or length < 0 or start + length > source.size:
         raise ValueError("export range is outside the file")
-    target_path=Path(target).expanduser()
-    try:
-        if target_path.resolve() == source.path.resolve():
-            raise ValueError("The export target cannot be the source file.")
-    except OSError:
-        pass
-    temp=target_path.with_name(target_path.name+".beespector.tmp")
+    target_path = _distinct_export_target(source,target,protected_sources)
+    def validate():
+        source.verify_unchanged()
+        _distinct_export_target(source,target_path,protected_sources)
+    if chunk_size <= 0: raise ValueError("chunk_size must be positive")
     pos=start; remaining=length
-    try:
-        with open(temp,"wb") as out:
-            while remaining:
-                if cancelled and cancelled(): raise InterruptedError("Export cancelled")
-                data=source.read(pos,min(chunk_size,remaining))
-                if not data: break
-                out.write(data); pos += len(data); remaining -= len(data)
-                if progress: progress(length-remaining,length)
-        if remaining: raise OSError("Could not read the complete selection")
-        os.replace(temp,target_path)
-    except Exception:
-        try: temp.unlink(missing_ok=True)
-        except OSError: pass
-        raise
+    with atomic_output(target_path,validate=validate,cancelled=cancelled) as out:
+        while remaining:
+            if cancelled and cancelled(): raise InterruptedError("Export cancelled")
+            data=source.read(pos,min(chunk_size,remaining))
+            if not data: raise OSError("Could not read the complete selection")
+            out.write(data); pos += len(data); remaining -= len(data)
+            if progress: progress(length-remaining,length)

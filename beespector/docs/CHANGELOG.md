@@ -1,5 +1,128 @@
 # Changelog
 
+## 1.0.0 — 2026-12-02
+
+- Refresh host palette and font on each shell application and observe application-level palette/font changes through the existing lifecycle-owned observer. Reinforce Keyboard Shortcuts alternating-row colours using the existing QSS values and preserve disabled combo entry contrast. Explicitly define shell placeholder colours from the existing disabled text palette. Retain separate Chicago95 and Raleigh stylesheets, original artwork and licence provenance; document intentional shared Chicago95 indicator/menu artwork. Preserve canvas colours, geometry, native choosers and inspection behaviour.
+
+## 0.2.3 — 2026-12-02
+
+- Centre pinned Shortcut Toolbar separators without changing toolbar sizes; adapt the Portapad 1.1.6 styled/Retro popup delegate and explicit popup palettes to all application selectors, and draw a two-level Retro dropdown bevel using the existing artwork and colours. Apply only the four approved About text/link corrections. Preserve shutdown lifecycle and all other application functionality. Live Qt rendering and shutdown acceptance remain outstanding.
+
+## 0.2.2 — 2026-12-02
+
+- Retire the application-wide dialogue theme observer before final-window teardown, with an idempotent application-quit fallback. Delete accepted closed windows after existing job-completion gates and drain deferred deletions before QApplication destruction. Preserve 0.2.1 control geometry and appearance. The reported Fedora/PyQt shutdown fault requires live acceptance.
+
+## 0.2.1 — 2026-12-02
+
+- Standardise Global Toolbar controls, Search Bar controls and Byte Library filter/action controls at 32 px, across all four themes. Preserve 52×52 Action Toolbar buttons, icon sizes, field widths, label-width protection and unrelated geometry.
+
+## 0.2.0 — 2026-12-02
+
+- Explicit Retro alternate-row backgrounds in tables and trees, using existing theme colours.
+- Use 0.1.8 modern border colours for toolbar dividers and the Action Toolbar tab baseline. The old dividers were native-painted; exact platform pixel parity is not established.
+- Match Byte Library action buttons to 34 px Search Bar control height, reserve label widths, and widen the sidebar minimum only as needed.
+- Apply the owning window's appearance to retained and newly shown application dialogues; recolour Qt standard button icons at runtime, leaving native file/font choosers and existing artwork unchanged.
+
+## 0.1.9 — 2026-12-02
+
+- Restore both modern shell stylesheets and runtime palettes exactly to 0.1.7, consistent with Nuxpad 2.3.5.
+- Restore 0.1.7 application and fixed-width report fonts; retain independent HexView typography and existing Keyboard Shortcuts styling.
+- Use original unmodified Chicago95 and Raleigh-Dark close-button artwork in the Byte Library sidebar; modern themes retain the text close control.
+- Preserve Raleigh separation, Retro dropdown correction, shared indicators and existing Library geometry.
+
+## 0.1.8 — 2026-12-02
+
+- Align LinSpectacles shell colours with Kernel Modules 1.0.5-exp1.
+- Relocate Raleigh Dark QSS to its own theme directory, preserving the shared Retro geometry and indicator artwork.
+- Standardise UI font size at 10 pt, independently of the configurable HexView font.
+- Use list-style Retro combo popups with full-row selection and no native focus outline.
+
+## 0.1.7 — 2026-11-30
+
+- Explicitly style Byte Library surfaces and splitter handles using the existing application theme palettes.
+- Cycle Library placement symmetrically with Shift+F9, retaining the last sidebar position.
+- Remove bundled distribution packaging and packaging-only QA; retain source QA and Suite identity.
+
+## 0.1.6 — 2026-11-28
+
+- Replace the 328-line application-specific Fedora AppImage builder with a thin Suite-compatible adapter to Pythoine Universal AppImage Factory 0.1.1-canary.
+- Target controlled x86_64 glibc 2.34 release builds instead of inheriting the Fedora host ABI.
+- Preserve Beespector 0.1.5 application behavior and its own Qt/bundle contract while retaining verified-source staging, QA, explicit Type-2 runtime, completed-artifact extraction and provenance.
+
+## 0.1.5 — 2026-11-28
+
+- Restore the original Dark/Light icon associations for Beespector Mono Dark and Beespector Mono Light.
+- Port MaqaronyPad 1.2.10 fuzzy keyboard-shortcut filtering without changing Text or Hex file search.
+
+## 0.1.4 — 2026-11-28
+
+- Unified 14-entry Text Colours menu: four analytical, two Beespector Mono and eight Nuxpad monochrome palettes.
+- F8 / Shift+F8 cycle forward / backward; both panes share the selected scheme independently of the application theme.
+- Legacy canvas/text settings and pinned colour shortcuts migrate without changing the original six appearances.
+- New monochrome schemes retain the exact donor foreground/background values with distinct functional highlight backgrounds.
+
+## 0.1.3 — 2026-11-28
+
+- Separate Compare Panel visibility (F3) from Close File and End Comparison. Retain Secondary and valid comparison state when hidden; restore the workspace on reveal.
+- Keep ordinary keyboard targeting on Primary while Secondary is hidden. Preserve explicit Secondary actions and source-change monitoring.
+- Close Secondary without removing the panel; promote a loaded Secondary when Primary closes, even if hidden.
+
+## 0.1.2 — 2026-11-28
+
+- Match Byte Library search and category heights at 28 px.
+- Replace comparison orientation radios with a destination-labelled switch (Ctrl+F3), preserving artwork and migrating pinned orientation IDs.
+- Keep checkable menu indicators visible independently from toolbar icons.
+- Ctrl+Shift+O opens Secondary; Ctrl+S opens Comparison Summary; Ctrl+D opens Differences; Ctrl+Shift+S opens Strings Finder. Remove Open Containing Folder shortcut.
+
+## 0.1.1 — 2026-11-28
+
+- Restore fixed Search Bar dimensions and square toolbar geometry; improve spacing and conditional overflow allowance across all themes.
+- Rename file roles Primary/Secondary and restore bold role labels. Reorganise File/Edit/Inspect/Tools/View without changing Help.
+- F4 metadata, Shift+F3 swap, Ctrl+Shift+T detach, F8 canvas, F9 Library, Shift+F9 Library placement.
+- Restore five-command default Shortcut Toolbar on reset; preserve existing custom configurations.
+
+## 0.1.0 — 2026-11-28
+
+- Port LinSpectacles Dark/Light and Chicago95/Raleigh application appearances without replacing Full’s shell or icon artwork.
+- Persist and synchronise theme settings; isolate native choosers and defer menu-safe theme changes.
+
+## 0.0.8 — 2026-11-28
+
+- Rename per-pane Find Bars to Search Bars, remove the duplicate Find button, and use native control sizing.
+- Preserve pane targeting, local search keys, centred navigation, existing toolbar artwork and Find All.
+- Migrate visibility and pinned shortcut IDs; align Configuration and App Drag-and-Drop wording.
+- Retain Full’s existing Library placement, command architecture, comparison workflow and native appearance.
+
+## 0.0.7 — 2026-11-28
+
+- Reject non-regular sources without blocking FIFO open; verify original symlink identity.
+- Shared atomic persistence, locked bookmark transactions and changed-key configuration saves; final export cancellation check.
+- Completion-owned cancellable jobs, stale comparison invalidation and verified detach.
+- Python-integer offset/progress signals; restore viewer context menu and local Find keys.
+- Truthful ZIP subtype hints, stronger Type-2 ELF runtime validation, updated documentation and regression tests.
+- Preserve native appearance and existing Full shell, including Library placement.
+
+## 0.0.6 — 2026-11-27
+
+- Bound metadata to the open source descriptor and verify identity before and after inspection.
+- Bound ZIP/ZIP64 central-directory inspection to 20,000 members and 8 MiB; preserve ordered duplicate metadata properties in JSON schema 1.
+- Both export paths now refuse targets aliasing any file open in either pane or another Beespector window. The target is rechecked immediately before atomic replacement.
+- Correct VMDK, EWF v1/v2, VHD and QCOW version signatures without adding new format families.
+- Open each positional launch pathname in an independent window; centralise repository and issues URLs.
+- Explicitly resolve, validate and supply the AppImage Type-2 runtime and record its provenance.
+- Preserve the Full shell, comparison engine, HexView and source-integrity protections.
+
+## 0.0.5 — 2026-11-27
+
+- Made `ByteSource` the source-identity authority using device, inode, size and modification-time snapshots.
+- Added `verify_unchanged()`, `verified_clone()`, same-file alias detection and stable changed-source reporting.
+- Hardened Selection and metadata JSON exports against direct-path, symlink and hard-link source aliases and moved derived output to unique temporary files plus atomic replacement.
+- Changed Search, analysis and SHA-256 background work to verified read-only source clones instead of independent pathname reopens.
+- Changed the comparison worker to verified clones of both Primary and Compared sources and re-verification before result acceptance.
+- Made comparison-pane duplicate-file checks hard-link aware and made Detach File refuse a pathname that no longer matches the loaded source.
+- Added real-filesystem regression coverage for alias refusal, atomic export, pathname replacement and in-place source modification, plus worker/source contract QA.
+- Preserved the 0.0.4 shell, menu, toolbar, Byte Library, comparison-layout and HexView presentation architecture unchanged.
+
 ## 0.0.4 — 2026-11-02
 
 - Removed Beespector-owned Qt stylesheet overrides so tabs, labels, status text, and the shortcut toolbar use the active native Qt/desktop style.

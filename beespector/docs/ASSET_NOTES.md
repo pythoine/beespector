@@ -23,6 +23,10 @@ The separate approved classic desktop toolbar family remains under `assets/toolb
 - Visual direction: traditional desktop metaphors, strong outlines, subtle gradients and yellow/amber accents
 - 32×32 is used by the Markopad-sized per-pane Action Toolbar buttons
 - 24×24 artwork is used by Find controls; Global Toolbar shortcuts are rendered in the existing larger compact strip
-- Toolbar theme selection follows the Qt application palette, independently from the Hex Canvas setting
+- Toolbar theme selection follows the explicit shell appearance, independently from the Hex Canvas setting
 
 The exp10-r1 redrawn `bpr_8`, `bpr_16`, and `bpr_32` artwork remains unchanged.
+
+## Application theme resources
+
+Qt adaptations from Lite 0.1.7, with original supplied Chicago95 and Gtk-Theme-Raleigh control decorations verified byte-for-byte against their upstream archives. Only QSS-referenced controls (checkboxes, radios, scrollbar and menu arrows) are included. No application or toolbar icons from the themes are bundled. See theme attribution and licence files.

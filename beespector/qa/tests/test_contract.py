@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ContractTests(unittest.TestCase):
     def test_identity(self):
-        self.assertEqual((APP_NAME, APP_VERSION), ("Beespector", "0.0.4"))
+        self.assertEqual((APP_NAME, APP_VERSION), ("Beespector", "1.0.0"))
         self.assertEqual((APP_ID, COMPONENT_ID, PACKAGE_NAME, EXECUTABLE_NAME), ("beespector",)*4)
         self.assertEqual(APPSTREAM_ID, "io.github.brunonlinespace.beespector")
         self.assertEqual(DESKTOP_FILE_ID, "io.github.brunonlinespace.beespector.desktop")
@@ -21,7 +21,13 @@ class ContractTests(unittest.TestCase):
         identity=json.loads((ROOT/"identity.json").read_text(encoding="utf-8"))
         self.assertEqual(identity["component_id"], "beespector")
         self.assertEqual(identity["appstream_id"], APPSTREAM_ID)
-        self.assertNotIn("porta"+"pad", "\n".join(p.read_text(encoding="utf-8",errors="ignore").lower() for p in ROOT.rglob("*") if p.is_file() and p.suffix in {".py",".md",".json",".desktop",".xml",".sh"}))
+        for path in ROOT.rglob("*"):
+            if not path.is_file() or path.suffix not in {".py",".md",".json",".desktop",".xml",".sh"}:
+                continue
+            text=path.read_text(encoding="utf-8",errors="ignore").lower()
+            if path.relative_to(ROOT).as_posix() in {"appearance.py","docs/CHANGELOG.md","docs/RELEASE_NOTES.md","docs/RELEASE_AUDIT.md"}:
+                text=text.replace("porta"+"pad 1.1.6", "").replace("porta"+"pad 1.1.9", "")
+            self.assertNotIn("porta"+"pad",text,str(path))
 
     def test_byte_engine_has_no_write_flags(self):
         text=(ROOT/"byte_source.py").read_text(encoding="utf-8")
@@ -63,13 +69,13 @@ class ContractTests(unittest.TestCase):
         self.assertIn('mb=self.menuBar(); mb.clear()',app)
         self.assertIn('for menu in (self.file_menu,self.edit_menu,self.inspect_menu,self.tools_menu,self.view_menu,self.help_menu): mb.addMenu(menu)',app)
         self.assertIn('GlobalToolBar((("Tools",self.tools_menu),("View",self.view_menu),("Help",self.help_menu))',app)
-        self.assertIn('self.compared_file_menu=self.file_menu.addMenu("Compared File")',app)
-        self.assertIn('self.compared_edit_menu=self.edit_menu.addMenu("Edit Compared")',app)
-        self.assertIn('self.compared_inspect_menu=self.inspect_menu.addMenu("Inspect Compared")',app)
+        self.assertIn('self.compared_file_menu=self.file_menu.addMenu("Secondary File")',app)
+        self.assertIn('self.compared_edit_menu=self.edit_menu.addMenu("Edit Secondary")',app)
+        self.assertIn('self.compared_inspect_menu=self.inspect_menu.addMenu("Inspect Secondary")',app)
         self.assertIn('setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)',app)
         self.assertIn('self.a_show_global_toolbar',app); self.assertIn('self.a_show_shortcuts_bar',app)
         self.assertIn('global_toolbar_visible',app); self.assertIn('shortcuts_bar_visible',app)
-        self.assertIn('Add Shortcuts to Toolbar…',app); self.assertIn('Reset Toolbar Shortcuts',app)
+        self.assertIn('Add More Shortcuts…',app); self.assertIn('Reset Shortcut Toolbar',app)
         self.assertIn('GlobalShortcutStrip',app); self.assertIn('setIconSize(QSize(28,28))',app)
         self.assertIn('content_lay.addWidget(self.global_toolbar,0)',app)
 
@@ -96,8 +102,8 @@ class ContractTests(unittest.TestCase):
     def test_compare_layout_and_primary_role_contract(self):
         app=(ROOT/"app.py").read_text(encoding="utf-8")
         settings=(ROOT/"settings.py").read_text(encoding="utf-8")
-        self.assertIn('Side by Side — Left / Right',app)
-        self.assertIn('Stacked — Top / Bottom',app)
+        self.assertIn('Switch to Side by Side',app)
+        self.assertIn('Switch to Stacked',app)
         self.assertIn('Swap Left ↔ Right',app)
         self.assertIn('Swap Top ↔ Bottom',app)
         self.assertIn('self.a_make_primary=self._act("Make Primary"',app)
@@ -111,8 +117,10 @@ class ContractTests(unittest.TestCase):
         self.assertIn('handle.setEnabled(False)',app)
         self.assertIn('self._pane_splitter=EqualLockedSplitter',app)
         self.assertIn('self.compare_settings_menu=self.tools_menu.addMenu("Compare Settings")',app)
-        self.assertIn('self.view_menu.addSeparator(); self.view_menu.addAction(self.a_columns)',app)
-        self.assertIn('colours.addAction(self.colour_actions["character_classes"]); colours.addAction(self.colour_actions["detected_strings"]); colours.addSeparator(); colours.addAction(self.colour_actions["off"])',app)
+        self.assertIn('self.view_menu.addAction(self.a_ascii); self.view_menu.addAction(self.a_columns)',app)
+        self.assertIn('for i,key in enumerate(COLOUR_SCHEME_ORDER):',app)
+        self.assertIn('if i in (4,6): colours.addSeparator()',app)
+        self.assertNotIn('addMenu("Text Canvas")',app)
 
     def test_status_and_inspection_features_retained(self):
         app=(ROOT/"app.py").read_text(encoding="utf-8")
@@ -121,7 +129,7 @@ class ContractTests(unittest.TestCase):
         for term in ("Selection Inspector","Selected Range Checksums","Strings Finder","Repeated Byte Runs","Export Selection","Find All Current Search","Hex + Decimal","Add Bookmark","Manage Bookmarks","Copy Offset + Bytes","Byte Library"):
             self.assertIn(term,app)
         self.assertNotIn('self.hash_label=QLabel("Not calculated"',dialogs)
-        self.assertIn('"status_bar_visible": True',settings); self.assertIn('"global_toolbar_shortcuts": []',settings); self.assertIn('"global_toolbar_visible": True',settings); self.assertIn('"shortcuts_bar_visible": True',settings)
+        self.assertIn('"status_bar_visible": True',settings); self.assertIn('"global_toolbar_shortcuts": list(DEFAULT_GLOBAL_SHORTCUTS)',settings); self.assertIn('"global_toolbar_visible": True',settings); self.assertIn('"shortcuts_bar_visible": True',settings)
         self.assertIn('"status_bar_visible":not self.statusBar().isHidden()',app)
         self.assertIn('status_visible=bool(self.settings.get("status_bar_visible",True))',app)
         self.assertTrue((ROOT/"analysis_tools.py").is_file())
@@ -137,7 +145,7 @@ class ContractTests(unittest.TestCase):
         catalog=app[app.index('def _global_shortcut_catalog'):app.index('def _global_action_map')]
         for pane_only in ('self.a_open','self.a_copy','self.a_inspector','self.a_find','self.a_find_all'):
             self.assertNotIn(pane_only,catalog)
-        for global_action in ('self.a_status','self.a_compare_now','self.a_docs','self.a_library','self.a_canvas_toggle'):
+        for global_action in ('self.a_status','self.a_compare_now','self.a_docs','self.a_library','self.a_next_colour'):
             self.assertIn(global_action,catalog)
         self.assertNotIn('self.canvas_actions["dark"]',catalog)
         self.assertNotIn('self.canvas_actions["light"]',catalog)
@@ -151,17 +159,17 @@ class ContractTests(unittest.TestCase):
         view=(ROOT/"hex_view.py").read_text(encoding="utf-8")
         engine=(ROOT/"compare_engine.py").read_text(encoding="utf-8")
         settings=(ROOT/"settings.py").read_text(encoding="utf-8")
-        for term in ("Open File to Compare…","Compare Now","Difference Index Limit…","Previous Difference","Next Difference","Differences…","Comparison Summary…","End Comparison"):
+        for term in ("Open Secondary File…","Compare Now","Difference Index Limit…","Previous Difference","Next Difference","Differences…","Comparison Summary…","End Comparison"):
             self.assertIn(term,app)
         self.assertIn('self.a_compare_panel=self._act("Compare Panel",self.toggle_compared_panel,"F3",checkable=True)',app)
-        self.assertIn('self.a_info=self._act("File Information / Metadata…",self.show_info,"Alt+Return")',app)
-        self.assertIn('self.a_compare=self._act("Open File to Compare…",self.compare_dialog,"Ctrl+N")',app)
-        self.assertIn('self.a_columns=self._act("Show Column ID",self.toggle_column_identifiers,"Ctrl+Alt+Shift+I",checkable=True)',app)
+        self.assertIn('self.a_info=self._act("File Information / Metadata…",self.show_info,"F4")',app)
+        self.assertIn('self.a_compare=self._act("Open Secondary File…",self.compare_dialog,"Ctrl+Shift+O")',app)
+        self.assertIn('self.a_columns=self._act("Show Column Identifiers",self.toggle_column_identifiers,"Ctrl+Alt+Shift+I",checkable=True)',app)
         self.assertIn('shortcut={8:"Ctrl+1",16:"Ctrl+2",32:"Ctrl+3"}[n]',app)
         for direction,key in (("left","Ctrl+H"),("down","Ctrl+J"),("up","Ctrl+K")):
             self.assertIn(f'move_primary_panel("{direction}")',app); self.assertIn(f'"{key}"',app)
         self.assertIn('self.a_primary_right=self._act("Move Primary Right",lambda:self.move_primary_panel("right"),"Ctrl+L")',app)
-        self.assertIn('self.a_library=self._act("Byte Library",self.show_library,"Ctrl+Shift+L",checkable=True)',app)
+        self.assertIn('self.a_library=self._act("Byte Library",self.show_library,"F9",checkable=True)',app)
         self.assertIn('self.a_compare_now=self._act("Compare Now",self._compare_button_clicked,"F5")',app)
         self.assertIn('self.a_compare_end=self._act("End Comparison",self.end_comparison,"Ctrl+Shift+W")',app)
         self.assertIn('setOpaqueResize(False)',app)
@@ -179,13 +187,13 @@ class ContractTests(unittest.TestCase):
         app=(ROOT/"app.py").read_text(encoding="utf-8")
         dialogs=(ROOT/"dialogs.py").read_text(encoding="utf-8")
         settings=(ROOT/"settings.py").read_text(encoding="utf-8")
-        self.assertIn('self.a_next=self._act("Find Next",lambda:self.repeat_find("forward"),"Return")',app)
-        self.assertIn('self.a_prev=self._act("Find Previous",lambda:self.repeat_find("backward"),"Shift+Return")',app)
+        self.assertIn('self.a_next=self._act("Find Next",lambda:self.repeat_find("forward"))',app)
+        self.assertIn('self.a_prev=self._act("Find Previous",lambda:self.repeat_find("backward"))',app)
         self.assertIn('self.view.setParent(self); lay.addWidget(self.view,1)\n        lay.addWidget(self.search_bar,0)',app)
         self.assertIn('self._display=f"…/{parent}/{p.name}"',app)
         self.assertIn('self.setToolTip(self._path)',app)
         self.assertIn('"library_visible": False',settings)
-        self.assertIn('self.a_library=self._act("Byte Library",self.show_library,"Ctrl+Shift+L",checkable=True)',app)
+        self.assertIn('self.a_library=self._act("Byte Library",self.show_library,"F9",checkable=True)',app)
         self.assertIn('self._library_close=QToolButton',app)
         self.assertIn('def set_library_visible',app)
         self.assertIn('def _sync_library_actions',app)
@@ -202,7 +210,7 @@ class ContractTests(unittest.TestCase):
         view=(ROOT/"hex_view.py").read_text(encoding="utf-8")
         self.assertIn('self.a_entropy=self._act("Entropy…",self.show_entropy,"Ctrl+E")',app)
         self.assertIn('def _attach_pane_dialogs(self,pane):',app)
-        self.assertIn('pane.info_d=FileInfoDialog(pane)',app)
+        self.assertIn('pane.info_d=FileInfoDialog(pane,protected_sources=_open_sources,job_owner=self)',app)
         self.assertIn('pane.entropy_d=SimpleReportDialog',app)
         self.assertIn('pane.inspector_d=SelectionInspectorDialog(pane)',app)
         self.assertNotIn('self.info_d=FileInfoDialog',app)
@@ -215,9 +223,9 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn('self.setMinimumHeight(40)',bar)
         self.assertIn('self.tabAt(QPoint(',bar)
         self.assertIn('self._touch_swiped',bar)
-        self.assertIn('self.a_detach=self._act("Detach File",self.detach_file,"Shift+F3")',app)
+        self.assertIn('self.a_detach=self._act("Detach File",self.detach_file,"Ctrl+Shift+T")',app)
         self.assertIn('def detach_file(self):',app)
-        self.assertIn('App Drag and Drop',app)
+        self.assertIn('App Drag-and-Drop',app)
         self.assertIn('Opens on Active Window',app)
         self.assertIn('Opens on New Window',app)
         self.assertNotIn('addMenu("Behaviour")',app)
@@ -227,25 +235,25 @@ class ContractTests(unittest.TestCase):
         bar=(ROOT/"command_bar.py").read_text(encoding="utf-8")
         exacts=(
             'self.a_reload=self._act("Reload",self.reload_file,"Shift+F5")',
-            'self.a_open_folder=self._act("Open Containing Folder",self.open_containing_folder,"Ctrl+Shift+O")',
+            'self.a_open_folder=self._act("Open Containing Folder",self.open_containing_folder)',
             'self.a_make_primary=self._act("Make Primary",self.make_active_primary,"Ctrl+Shift+P")',
-            'self.a_strings=self._act("Strings Finder…",self.show_strings,"Ctrl+S")',
+            'self.a_strings=self._act("Strings Finder…",self.show_strings,"Ctrl+Shift+S")',
             'self.a_runs=self._act("Repeated Byte Runs…",self.show_repeated_runs,"Ctrl+R")',
             'self.a_checksums=self._act("Selected Range Checksums…",self.show_selection_checksums,"Ctrl+X")',
-            'self.a_compare_list=self._act("Differences…",self.show_differences,"Ctrl+Shift+D")',
-            'self.a_compare_summary=self._act("Comparison Summary…",self.show_compare_summary,"Ctrl+Shift+S")',
-            'self.a_library=self._act("Byte Library",self.show_library,"Ctrl+Shift+L",checkable=True)',
+            'self.a_compare_list=self._act("Differences…",self.show_differences,"Ctrl+D")',
+            'self.a_compare_summary=self._act("Comparison Summary…",self.show_compare_summary,"Ctrl+S")',
+            'self.a_library=self._act("Byte Library",self.show_library,"F9",checkable=True)',
             'self.a_primary_right=self._act("Move Primary Right",lambda:self.move_primary_panel("right"),"Ctrl+L")',
-            'self.a_compare=self._act("Open File to Compare…",self.compare_dialog,"Ctrl+N")',
+            'self.a_compare=self._act("Open Secondary File…",self.compare_dialog,"Ctrl+Shift+O")',
         )
         for exact in exacts: self.assertIn(exact,app)
         for exact in ('("hex","Hexadecimal","Ctrl+Alt+Shift+1")','("decimal","Decimal","Ctrl+Alt+Shift+2")','("both","Hex + Decimal","Ctrl+Alt+Shift+3")'):
             self.assertIn(exact,app)
-        for name,key in (("Global Toolbar","Ctrl+Alt+Shift+G"),("Action Toolbars","Ctrl+Alt+Shift+T"),("Shortcuts Bar","Ctrl+Alt+Shift+S"),("Find Bars","Ctrl+Alt+Shift+F")):
+        for name,key in (("Global Toolbar","Ctrl+Alt+Shift+G"),("Action Toolbars","Ctrl+Alt+Shift+T"),("Shortcut Toolbar","Ctrl+Alt+Shift+S"),("Search Bars","Ctrl+Alt+Shift+F")):
             self.assertIn(name,app); self.assertIn(key,app)
         self.assertIn('self.library_group=QActionGroup(self); self.library_group.setExclusive(True)',app)
         self.assertIn('a.setChecked(key==layout)',app)
-        self.assertIn('font_size.addAction(self.a_zoom_reset); font_size.addSeparator(); font_size.addAction(self.a_zoom_in); font_size.addAction(self.a_zoom_out); font_size.addSeparator(); font_size.addAction(self.a_font)',app)
+        self.assertIn('font_size.addAction(self.a_zoom_reset); font_size.addSeparator(); font_size.addAction(self.a_zoom_in); font_size.addAction(self.a_zoom_out)',app)
         self.assertIn('can_make_primary=bool(active is self._compared_pane',app)
         self.assertIn('pane.make_primary_action.setEnabled(bool(pane is self._compared_pane',app)
         self.assertIn('self.a_ascii=self._act("Show ASCII",self.toggle_ascii,"Ctrl+Alt+Shift+A",checkable=True)',app)
@@ -264,7 +272,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn('class KeyboardShortcutsDialog(QDialog):',dialogs)
         self.assertIn('self.resize(700,560)',dialogs)
         self.assertIn('Search commands or shortcuts',dialogs)
-        self.assertIn('self.category=QComboBox',dialogs)
+        self.assertIn('self.category=ThemedComboBox',dialogs)
         self.assertIn('setHorizontalHeaderLabels([\"Command\",\"Shortcut\"])',dialogs)
         self.assertIn('No matching shortcuts.',dialogs)
         self.assertIn('(\"Next Action Tab\"',app)

@@ -6,30 +6,14 @@ from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QMenu, QMessageBo
 from .byte_source import ByteSource
 from .formatting import as_hex, as_compact_hex, as_escaped, as_ascii
 from .color_engine import byte_class, detected_string_mask
+from .colour_schemes import COLOUR_SCHEMES, DEFAULT_COLOUR_SCHEME
 
 
 class HexView(QAbstractScrollArea):
-    cursorChanged = pyqtSignal(int)
-    selectionChanged = pyqtSignal(int, int)
+    cursorChanged = pyqtSignal(object)
+    selectionChanged = pyqtSignal(object, object)
     MAX_COPY_BYTES = 16 * 1024 * 1024
     MAX_SCROLL = 1_500_000_000
-
-    DARK = {
-        "base": "#17191C", "header": "#24272B", "border": "#535960",
-        "header_text": "#F4F6F8", "offset": "#AEB9C6", "normal": "#E7EBEF",
-        "letter": "#E7EBEF", "number": "#F2C879", "punctuation": "#8ED6FF",
-        "space": "#AEB9C6", "control": "#88939E", "nul": "#E78484",
-        "non_ascii": "#C4A7E7", "string": "#A9DC76", "placeholder": "#9AA4AE",
-        "selection": "#356A9F", "selected_text": "#FFFFFF", "difference": "#7A3A20", "missing": "#C58A72",
-    }
-    LIGHT = {
-        "base": "#FFFFFF", "header": "#ECEFF3", "border": "#AEB5BD",
-        "header_text": "#1B2026", "offset": "#4D6478", "normal": "#20252B",
-        "letter": "#20252B", "number": "#9A6700", "punctuation": "#006B8F",
-        "space": "#687580", "control": "#6A7580", "nul": "#A32222",
-        "non_ascii": "#7047A5", "string": "#2E6B2E", "placeholder": "#687580",
-        "selection": "#B7D7F5", "selected_text": "#101418", "difference": "#FFD2BF", "missing": "#98513A",
-    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -45,8 +29,7 @@ class HexView(QAbstractScrollArea):
         self._visible_cache_key: tuple[int,int,int] | None = None
         self._visible_cache_block = b""
         self._visible_cache_strings: tuple[bool,...] | bytes = ()
-        self.canvas_scheme = "dark"
-        self.text_colour_mode = "detected_strings"
+        self.colour_scheme = DEFAULT_COLOUR_SCHEME
         self.offset_mode = "hex"
         self.cursor_offset = 0
         self.anchor_offset = 0
@@ -78,15 +61,11 @@ class HexView(QAbstractScrollArea):
     def font_size(self) -> int:
         return self._font.pointSize()
 
-    def set_canvas_scheme(self, scheme: str):
-        if scheme not in ("dark", "light"):
+    def set_colour_scheme(self, scheme: str):
+        if scheme not in COLOUR_SCHEMES or scheme == self.colour_scheme:
             return
-        self.canvas_scheme = scheme; self.viewport().update()
-
-    def set_text_colour_mode(self, mode: str):
-        if mode not in ("off", "character_classes", "detected_strings"):
-            return
-        self.text_colour_mode = mode; self._invalidate_visible_cache(); self.viewport().update()
+        self.colour_scheme = scheme
+        self._invalidate_visible_cache(); self.viewport().update()
 
     def set_show_offset(self, show: bool):
         self.show_offset = bool(show); self._update_scrollbars(); self.viewport().update()
@@ -147,7 +126,7 @@ class HexView(QAbstractScrollArea):
         return max(header_min,self._offset_digits()+2)
 
     def _scheme(self):
-        return self.DARK if self.canvas_scheme == "dark" else self.LIGHT
+        return COLOUR_SCHEMES[self.colour_scheme].palette
 
     def _recompute_metrics(self):
         fm = QFontMetricsF(self._font)
@@ -226,12 +205,12 @@ class HexView(QAbstractScrollArea):
         return digits, offset_x, hex_x, ascii_x
 
     def _byte_colour_key(self, value: int, in_string: bool) -> str:
-        if self.text_colour_mode == "off":
+        if COLOUR_SCHEMES[self.colour_scheme].mode == "mono":
             return "normal"
-        if self.text_colour_mode == "detected_strings" and in_string:
+        if COLOUR_SCHEMES[self.colour_scheme].mode == "detected_strings" and in_string:
             return "string"
         kind = byte_class(value)
-        if self.text_colour_mode == "detected_strings" and kind in ("letter", "number", "punctuation", "space"):
+        if COLOUR_SCHEMES[self.colour_scheme].mode == "detected_strings" and kind in ("letter", "number", "punctuation", "space"):
             return "normal"
         return kind
 
@@ -241,7 +220,7 @@ class HexView(QAbstractScrollArea):
         key = (source_id, int(block_start), int(actual_available))
         if key != self._visible_cache_key:
             block = self.source.read(block_start, actual_available) if self.source and actual_available else b""
-            strings = detected_string_mask(block, minimum=4) if self.text_colour_mode == "detected_strings" else (False,)*len(block)
+            strings = detected_string_mask(block, minimum=4) if COLOUR_SCHEMES[self.colour_scheme].mode == "detected_strings" else (False,)*len(block)
             self._visible_cache_key = key; self._visible_cache_block = block; self._visible_cache_strings = strings
         return self._visible_cache_block, self._visible_cache_strings
 

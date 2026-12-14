@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, Qt, QSize, QPoint, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -31,11 +32,35 @@ class SwipeTabBar(QTabBar):
         self.setUsesScrollButtons(True)
         self.setElideMode(Qt.TextElideMode.ElideNone)
         self.setDrawBase(True)
+        self._base_line_colour = None
         self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents, True)
         self._touch_start: tuple[float,float] | None = None
         self._touch_last: tuple[float,float] | None = None
         self._touch_swiped = False
         self._pixel_wheel_accum = 0.0
+
+    def set_base_line_colour(self, colour):
+        # Modern theme uses the donor border colour; Retro retains native base painting.
+        self._base_line_colour = QColor(colour) if colour else None
+        self.setDrawBase(self._base_line_colour is None)
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._base_line_colour is None:
+            return
+        painter = QPainter(self)
+        painter.setPen(self._base_line_colour)
+        y = self.height() - 1
+        current = self.tabRect(self.currentIndex()) if self.currentIndex() >= 0 else None
+        if current is None or not current.isValid():
+            painter.drawLine(0, y, self.width()-1, y)
+        else:
+            if current.left() > 0:
+                painter.drawLine(0, y, current.left()-1, y)
+            if current.right() < self.width()-1:
+                painter.drawLine(current.right()+1, y, self.width()-1, y)
+        painter.end()
 
     def _cycle(self, step: int) -> bool:
         if self.count() < 2:
@@ -119,7 +144,7 @@ class CommandPage(QScrollArea):
 
         body = QWidget(self)
         grid = QGridLayout(body)
-        grid.setContentsMargins(5, 4, 5, 4)
+        grid.setContentsMargins(8, 6, 8, 6)
         grid.setHorizontalSpacing(5)
         grid.setVerticalSpacing(4)
         grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
@@ -130,6 +155,7 @@ class CommandPage(QScrollArea):
             for entry in entries:
                 if entry is None:
                     sep = QFrame(body)
+                    sep.setObjectName("ToolbarSeparator")
                     sep.setFrameShape(QFrame.Shape.VLine)
                     sep.setFrameShadow(QFrame.Shadow.Sunken)
                     sep.setFixedHeight(44)
@@ -146,6 +172,8 @@ class CommandPage(QScrollArea):
                     button.setText(label)
                 button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 button.setAutoRaise(False)
+                button.setProperty("beeGeometry","actionButton")
+                button.ensurePolished()
                 button.setFixedSize(52, 52)
                 button.setIconSize(QSize(32, 32))
                 shortcut = str(action.property("shortcutDisplay") or (action.shortcut().toString() if hasattr(action, "shortcut") else ""))
@@ -156,15 +184,28 @@ class CommandPage(QScrollArea):
                 grid.addWidget(button, row_index, col)
                 col += 1
 
-        body.adjustSize()
         self.setWidget(body)
         self._body = body
-        extent = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
-        # Reserve room for a native scrollbar when overflow exists. The
-        # scrollbar therefore never overlays the command buttons and tab
-        # switching never changes the command bar's overall height.
-        rows_height = max_rows * 52 + max(0, max_rows - 1) * 4
-        self.setFixedHeight(4 + rows_height + 4 + max(12, extent))
+        self._max_rows=max_rows
+        self.refresh_geometry()
+
+    def refresh_geometry(self):
+        for button in self._body.findChildren(QToolButton):
+            button.ensurePolished(); button.setFixedSize(52, 52); button.setIconSize(QSize(32, 32))
+        grid=self._body.layout(); grid.invalidate(); grid.activate()
+        self._body.setFixedSize(grid.sizeHint())
+        self._update_overflow_height()
+
+    def _update_overflow_height(self, reserve=None):
+        extent = max(self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent), self.horizontalScrollBar().sizeHint().height())
+        if reserve is None: reserve = self._body.width() > self.width()
+        height = self._body.height() + (extent if reserve else 0)
+        if self.height()!=height or self.minimumHeight()!=height: self.setFixedHeight(height)
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type()==QEvent.Type.StyleChange and hasattr(self,"_body"):
+            self._update_overflow_height()
 
 
 class CommandBar(QWidget):
@@ -194,6 +235,24 @@ class CommandBar(QWidget):
         self._collapsed = False
         self.set_collapsed(bool(collapsed), emit=False)
 
+    def refresh_geometry(self):
+        for i in range(self.stack.count()): self.stack.widget(i).refresh_geometry()
+        self._sync_overflow_heights()
+
+    def _sync_overflow_heights(self):
+        pages=[self.stack.widget(i) for i in range(self.stack.count())]
+        reserve=any(p._body.width()>self.stack.width() for p in pages)
+        for page in pages: page._update_overflow_height(reserve)
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self._sync_overflow_heights()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type()==QEvent.Type.StyleChange and hasattr(self,"stack"):
+            self._sync_overflow_heights()
+
     @property
     def collapsed(self) -> bool:
         return self._collapsed
@@ -201,6 +260,7 @@ class CommandBar(QWidget):
     def _current_changed(self, index):
         if index >= 0:
             self.stack.setCurrentIndex(index)
+            self._sync_overflow_heights()
             self.tabChanged.emit(index)
 
     def _tab_clicked(self, index):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import datetime
+import io
 try:
     import grp
 except ImportError:  # Windows
@@ -23,10 +24,12 @@ import stat
 import struct
 from typing import Any
 
-from .byte_source import ByteSource
+from .byte_source import ByteSource, SourceChangedError
 from .signatures import identify_source, offset_text, extensions_text
 
 MAX_METADATA_READ = 2 * 1024 * 1024
+MAX_ZIP_MEMBERS = 20_000
+MAX_ZIP_CENTRAL_DIRECTORY = 8 * 1024 * 1024
 
 
 def _iso_timestamp(value: float | None) -> str:
@@ -69,7 +72,9 @@ def _xattr_value(value: bytes, limit: int = 256) -> str:
 def filesystem_metadata(source: ByteSource) -> list[tuple[str, str]]:
     """Return universal filesystem information without following write paths."""
     path = source.path
-    st = os.stat(path, follow_symlinks=True)
+    # Describe the already-open read-only file object, not whatever a pathname
+    # might have been replaced with after it was opened.
+    st = os.fstat(source.fileno())
     uid=getattr(st,"st_uid",None); gid=getattr(st,"st_gid",None)
     rows = [
         ("Path", str(path)),
@@ -109,16 +114,29 @@ def filesystem_metadata(source: ByteSource) -> list[tuple[str, str]]:
             pass
 
     if hasattr(os, "listxattr") and hasattr(os, "getxattr"):
+        # On POSIX, the descriptor form keeps xattr inspection pinned to the
+        # exact open inode. Platforms without fd-xattr support fall back to the
+        # pathname only after verifying that it still names the source snapshot.
+        xattr_subject = source.fileno()
         try:
-            names = sorted(os.listxattr(path, follow_symlinks=True))
-        except (OSError, TypeError):
-            names = []
+            names = sorted(os.listxattr(xattr_subject))
+        except (OSError, TypeError, ValueError):
+            try:
+                source.verify_unchanged()
+                xattr_subject = path
+                names = sorted(os.listxattr(path, follow_symlinks=True))
+            except (OSError, TypeError, ValueError, SourceChangedError):
+                names = []
         rows.append(("Extended attributes", str(len(names))))
         for name in names[:64]:
             try:
-                value = os.getxattr(path, name, follow_symlinks=True)
+                if isinstance(xattr_subject, int):
+                    value = os.getxattr(xattr_subject, name)
+                else:
+                    source.verify_unchanged()
+                    value = os.getxattr(path, name, follow_symlinks=True)
                 rows.append((f"xattr: {name}", _xattr_value(value)))
-            except (OSError, TypeError):
+            except (OSError, TypeError, ValueError, SourceChangedError):
                 rows.append((f"xattr: {name}", "Unavailable"))
         if len(names) > 64:
             rows.append(("xattr note", f"Showing first 64 of {len(names)} attributes"))
@@ -295,14 +313,105 @@ def _pdf_metadata(source: ByteSource) -> list[tuple[str, str]]:
     return rows
 
 
+class _ByteSourceReader(io.RawIOBase):
+    """Seekable read-only file object backed by the already-open ByteSource."""
+    def __init__(self, source: ByteSource, directory_start: int, directory: bytes):
+        super().__init__(); self.source=source; self.pos=0
+        self.directory_start=directory_start; self.directory=directory
+    def readable(self): return True
+    def seekable(self): return True
+    def tell(self): return self.pos
+    def seek(self, offset, whence=io.SEEK_SET):
+        if whence==io.SEEK_SET: pos=int(offset)
+        elif whence==io.SEEK_CUR: pos=self.pos+int(offset)
+        elif whence==io.SEEK_END: pos=self.source.size+int(offset)
+        else: raise ValueError("invalid whence")
+        if pos<0: raise ValueError("negative seek position")
+        self.pos=pos; return self.pos
+    def read(self, size=-1):
+        if size is None or int(size)<0: size=max(0,self.source.size-self.pos)
+        size=int(size)
+        if size>MAX_ZIP_CENTRAL_DIRECTORY: raise ValueError("ZIP read exceeds inspection limit")
+        if self.pos==self.directory_start and size==len(self.directory):
+            data=self.directory
+        else:
+            data=self.source.read(self.pos,size)
+        self.pos += len(data); return data
+
+
+def _zip_central_directory_info(source: ByteSource) -> tuple[int,int,int]:
+    """Return (declared members, directory bytes, directory start) before parsing."""
+    tail_len=min(source.size,65_557+20)
+    tail_start=source.size-tail_len; tail=source.read(tail_start,tail_len)
+    rel=tail.rfind(b"PK\x05\x06")
+    if rel<0 or rel+22>len(tail): raise ValueError("end-of-central-directory record not found")
+    _,disk,cd_disk,entries_disk,entries_total,cd_size,cd_offset,comment_len=struct.unpack_from("<4s4H2LH",tail,rel)
+    if tail_start+rel+22+comment_len != source.size:
+        raise ValueError("invalid or truncated end-of-central-directory record")
+    directory_end=tail_start+rel
+    # Python's ZIP reader checks for an adjacent ZIP64 locator even when the
+    # legacy fields are not saturated. Inspect the same records before it does.
+    locator_rel=rel-20
+    has_locator=locator_rel>=0 and tail[locator_rel:locator_rel+4]==b"PK\x06\x07"
+    if has_locator:
+        _,zip64_disk,zip64_offset,total_disks=struct.unpack_from("<4sLQL",tail,locator_rel)
+        if zip64_disk!=0 or total_disks!=1: raise ValueError("multi-disk ZIP64 archives are not supported")
+        record_start=directory_end-20-56
+        if record_start<0: raise ValueError("truncated ZIP64 end record")
+        record=source.read(record_start,56)
+        if len(record)!=56 or record[:4]!=b"PK\x06\x06": raise ValueError("unsupported ZIP64 end record layout")
+        _,record_size,_,_,disk,cd_disk,entries_disk,entries_total,cd_size,cd_offset=struct.unpack("<4sQ2H2L4Q",record)
+        if record_size!=44 or zip64_offset!=record_start: raise ValueError("unsupported ZIP64 end record layout")
+        directory_end=record_start
+    elif 0xFFFF in (disk,cd_disk,entries_disk,entries_total) or 0xFFFFFFFF in (cd_size,cd_offset):
+        raise ValueError("ZIP64 locator not found")
+    if disk!=0 or cd_disk!=0 or entries_disk!=entries_total:
+        raise ValueError("multi-disk or inconsistent ZIP archive")
+    # The same end-relative directory start used by the ZIP reader. Reject
+    # malformed offsets rather than allowing a different region to be parsed.
+    directory_start=directory_end-cd_size
+    if directory_start<0 or cd_offset!=directory_start:
+        raise ValueError("central directory lies outside the supported ZIP layout")
+    return int(entries_total),int(cd_size),int(directory_start)
+
+
+def _validate_zip_directory(source: ByteSource, start: int, size: int, declared: int) -> bytes:
+    """Count actual directory entries before zipfile allocates ZipInfo objects."""
+    if size>MAX_ZIP_CENTRAL_DIRECTORY or declared>MAX_ZIP_MEMBERS:
+        raise ValueError("archive exceeds inspection limits")
+    data=source.read(start,size)
+    if len(data)!=size: raise ValueError("truncated central directory")
+    pos=0; actual=0
+    while pos<size:
+        if pos+46>size or data[pos:pos+4]!=b"PK\x01\x02":
+            raise ValueError("invalid central directory entry")
+        name,extra,comment=struct.unpack_from("<3H",data,pos+28)
+        pos+=46+name+extra+comment
+        actual+=1
+        if actual>MAX_ZIP_MEMBERS: raise ValueError("archive exceeds inspection limits (actual member count)")
+        if pos>size: raise ValueError("truncated central directory entry")
+    if actual!=declared: raise ValueError("central directory member count disagrees with end record")
+    return data
+
+
 def _zip_metadata(source: ByteSource) -> list[tuple[str, str]]:
     if source.read(0,4) not in (b"PK\x03\x04",b"PK\x05\x06",b"PK\x07\x08"): return []
-    # zipfile reads only central directory data here; Beespector does not extract
-    # or execute archive members.
     import zipfile
     try:
-        with zipfile.ZipFile(source.path,"r") as zf:
+        member_count,central_size,directory_start=_zip_central_directory_info(source)
+        if member_count>MAX_ZIP_MEMBERS or central_size>MAX_ZIP_CENTRAL_DIRECTORY:
+            source.verify_unchanged()
+            return [("Format","ZIP-family container"),("Archive metadata",
+                    f"Detailed ZIP metadata skipped — archive exceeds inspection limits "
+                    f"({member_count:,} members; {central_size:,}-byte central directory; "
+                    f"limits: {MAX_ZIP_MEMBERS:,} members / {MAX_ZIP_CENTRAL_DIRECTORY:,} bytes).") ]
+        directory=_validate_zip_directory(source,directory_start,central_size,member_count)
+        source.verify_unchanged()
+        reader=_ByteSourceReader(source,directory_start,directory)
+        with zipfile.ZipFile(reader,"r") as zf:
             infos=zf.infolist()
+            if len(infos)>MAX_ZIP_MEMBERS:
+                return [("Format","ZIP-family container"),("Archive metadata","Detailed ZIP metadata skipped — member limit exceeded.")]
             names={i.filename for i in infos}
             subtype="ZIP archive"
             if "mimetype" in names and "META-INF/container.xml" in names: subtype="EPUB/ZIP container"
@@ -311,14 +420,16 @@ def _zip_metadata(source: ByteSource) -> list[tuple[str, str]]:
             elif "mimetype" in names and any(n.startswith("META-INF/") for n in names): subtype="OpenDocument/ZIP container"
             total=sum(i.file_size for i in infos); compressed=sum(i.compress_size for i in infos); encrypted=sum(1 for i in infos if i.flag_bits & 1)
             methods=sorted({i.compress_type for i in infos})
-            rows=[("Format",subtype),("Members",f"{len(infos):,}"),("Uncompressed member bytes",f"{total:,}"),("Compressed member bytes",f"{compressed:,}"),("Encrypted members",str(encrypted)),("Compression method IDs",", ".join(map(str,methods)) or "None")]
+            rows=[("Format","ZIP-family container"),("Likely container subtype (member-name hints)",subtype),("Members",f"{len(infos):,}"),("Uncompressed member bytes",f"{total:,}"),("Compressed member bytes",f"{compressed:,}"),("Encrypted members",str(encrypted)),("Compression method IDs",", ".join(map(str,methods)) or "None")]
             if zf.comment: rows.append(("Archive comment",zf.comment[:500].decode("utf-8","replace")))
-            # Member names are metadata; show a bounded preview without extracting.
             preview=[i.filename for i in infos[:20]]
             if preview: rows.append(("Member preview", " | ".join(preview) + (" | …" if len(infos)>20 else "")))
+            source.verify_unchanged()
             return rows
+    except SourceChangedError:
+        raise
     except Exception as exc:
-        return [("Format","ZIP-family container"),("Archive metadata",f"Could not read central directory: {exc}")]
+        return [("Format","ZIP-family container"),("Archive metadata",f"Could not read central directory safely: {exc}")]
 
 
 def embedded_metadata(source: ByteSource) -> list[tuple[str, str]]:
@@ -327,6 +438,8 @@ def embedded_metadata(source: ByteSource) -> list[tuple[str, str]]:
     for parser in parsers:
         try:
             rows=parser(source)
+        except SourceChangedError:
+            raise
         except Exception as exc:
             return [("Metadata parser",f"{parser.__name__} failed safely: {exc}")]
         if rows:
@@ -335,9 +448,25 @@ def embedded_metadata(source: ByteSource) -> list[tuple[str, str]]:
             ("Inspection note","Filesystem, signature, strings, entropy, checksums and raw bytes remain available.")]
 
 
-def metadata_snapshot(source: ByteSource) -> dict[str, list[tuple[str, str]]]:
+def serialise_metadata_snapshot(snapshot: dict[str, list[tuple[str, str]]]) -> dict[str, object]:
+    """Return ordered JSON-safe metadata without collapsing duplicate properties."""
     return {
+        "schema": 1,
+        "sections": [
+            {"name": str(section), "items": [
+                {"property": str(key), "value": str(value)} for key,value in rows
+            ]}
+            for section,rows in snapshot.items()
+        ],
+    }
+
+
+def metadata_snapshot(source: ByteSource) -> dict[str, list[tuple[str, str]]]:
+    source.verify_unchanged()
+    snapshot = {
         "Summary": identification_metadata(source),
         "Filesystem": filesystem_metadata(source),
         "Embedded Metadata": embedded_metadata(source),
     }
+    source.verify_unchanged()
+    return snapshot

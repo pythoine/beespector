@@ -7,6 +7,13 @@ from PyQt6.QtWidgets import QApplication, QWidget
 ROOT = Path(__file__).resolve().parent / "assets" / "toolbar"
 
 def theme_name(widget: QWidget | None = None) -> str:
+    if widget is not None:
+        owner = widget
+        while owner is not None:
+            selected = owner.property("beespectorShellTheme")
+            if selected in ("dark", "light"):
+                return selected
+            owner = owner.parentWidget()
     palette = widget.palette() if widget is not None else QApplication.palette()
     return "dark" if palette.color(QPalette.ColorRole.Window).lightness() < 128 else "light"
 

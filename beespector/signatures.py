@@ -288,19 +288,21 @@ SIGNATURES = (
 
     # Disk images / virtualization / forensic containers
     S("Disk/Virtualization", "ISO 9660 image", b"CD001", "ISO 9660 volume descriptor identifier; common primary descriptor offsets are checked.", offsets=(0x8001,0x8801,0x9001), extensions=("iso",)),
-    S("Disk/Virtualization", "VMware VMDK", b"KDM", "VMDK binary disk header.", extensions=("vmdk",)),
+    S("Disk/Virtualization", "VMware VMDK", b"KDMV", "VMware sparse VMDK binary disk header.", extensions=("vmdk",)),
     S("Disk/Virtualization", "VMware VMDK descriptor", b"# Disk Descriptor", "VMware split-disk text descriptor.", extensions=("vmdk",)),
     S("Disk/Virtualization", "Apple DMG", b"koly", "Apple Disk Image trailer marker located 512 bytes before EOF.", offset=-512, extensions=("dmg",)),
     S("Disk/Virtualization", "Roxio Toast image", "45 52 02 00 00 00", "Roxio Toast disk-image header.", extensions=("toast",)),
     S("Disk/Virtualization", "VirtualBox VDI", b"<<< Oracle VM VirtualBox Disk Image >>>", "VirtualBox virtual-disk image header.", extensions=("vdi",)),
-    S("Disk/Virtualization", "Virtual PC VHD", b"conectix", "Virtual Hard Disk footer/header marker.", extensions=("vhd",)),
+    S("Disk/Virtualization", "Virtual PC VHD", b"conectix", "Virtual Hard Disk footer cookie located 512 bytes before EOF.", offset=-512, extensions=("vhd",)),
     S("Disk/Virtualization", "VHDX image", b"vhdxfile", "Windows VHDX virtual-disk header.", extensions=("vhdx",)),
     S("Disk/Virtualization", "ISZ image", b"IsZ!", "Compressed ISO image header.", extensions=("isz",)),
     S("Disk/Virtualization", "DAA image", b"DAA", "PowerISO Direct Access Archive header.", extensions=("daa",)),
-    S("Disk/Virtualization", "QCOW image", b"QFI", "QCOW virtual-disk header.", extensions=("qcow","qcow2")),
+    S("Disk/Virtualization", "QCOW image v1", "51 46 49 FB 00 00 00 01", "QEMU Copy-On-Write version 1 header.", extensions=("qcow",)),
+    S("Disk/Virtualization", "QCOW2 image v2", "51 46 49 FB 00 00 00 02", "QEMU Copy-On-Write version 2 header.", extensions=("qcow2",)),
+    S("Disk/Virtualization", "QCOW2 image v3", "51 46 49 FB 00 00 00 03", "QEMU Copy-On-Write version 3 header.", extensions=("qcow2",)),
     S("Disk/Virtualization", "Advanced Forensics Format", b"AFF", "Advanced Forensics Format header.", extensions=("aff",)),
-    S("Disk/Virtualization", "EnCase EWF v1", b"EVF", "EnCase Expert Witness Format version 1 header.", extensions=("e01",)),
-    S("Disk/Virtualization", "EnCase EWF v2", b"EVF2", "EnCase Expert Witness Format version 2 header.", extensions=("ex01",)),
+    S("Disk/Virtualization", "EnCase EWF v1", "45 56 46 09 0D 0A FF 00", "EnCase Expert Witness Format version 1 header.", extensions=("e01",)),
+    S("Disk/Virtualization", "EnCase EWF v2", "45 56 46 32 0D 0A 81 00", "EnCase Expert Witness Format version 2 header.", extensions=("ex01",)),
 
     # System / logs / games / other
     S("System", "Windows EVT log", b"LfLe", "Legacy Windows Event Viewer log.", extensions=("evt",)),
@@ -373,7 +375,7 @@ def identify_source(source) -> Signature | None:
     """Identify a ByteSource-like object using bounded targeted reads.
 
     Unlike likely_signature(), this can recognise fixed non-zero offsets and the
-    DMG EOF-512 trailer without loading the file.  Only conservative auto_detect
+    DMG/VHD EOF-relative trailers without loading the file.  Only conservative auto_detect
     entries participate; weaker signatures remain available in the Byte Library.
     """
     ext = _extension_for(getattr(source, "path", ""))

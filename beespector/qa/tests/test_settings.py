@@ -9,15 +9,15 @@ class SettingsTests(unittest.TestCase):
                 from beespector.settings import config_path, load_settings, save_settings
                 p=config_path(); p.parent.mkdir(parents=True,exist_ok=True)
                 p.write_text(json.dumps({"recent_files":["/secret/a.bin"],"window_state":"deadbeef","global_toolbar_visible":False,"main_toolbar_visible":False,"toolbar_position":"bottom","find_toolbar_visible":False,"find_layout":"floating","bar_layout":"find_top","show_ascii":False}),encoding="utf-8")
-                data=load_settings(); self.assertNotIn("recent_files",data); self.assertNotIn("window_state",data); self.assertFalse(data["global_toolbar_visible"]); self.assertNotIn("main_toolbar_visible",data); self.assertNotIn("toolbar_position",data); self.assertNotIn("find_layout",data); self.assertNotIn("bar_layout",data); self.assertFalse(data["show_ascii"]); self.assertTrue(data["find_bars_visible"])
+                data=load_settings(); self.assertNotIn("recent_files",data); self.assertNotIn("window_state",data); self.assertFalse(data["global_toolbar_visible"]); self.assertNotIn("main_toolbar_visible",data); self.assertNotIn("toolbar_position",data); self.assertNotIn("find_layout",data); self.assertNotIn("bar_layout",data); self.assertFalse(data["show_ascii"]); self.assertTrue(data["search_bars_visible"])
                 save_settings(data); saved=json.loads(p.read_text(encoding="utf-8")); self.assertNotIn("recent_files",saved); self.assertNotIn("window_state",saved); self.assertIn("global_toolbar_visible",saved); self.assertNotIn("find_layout",saved); self.assertNotIn("bar_layout",saved)
             finally:
                 if old is None: os.environ.pop("XDG_CONFIG_HOME",None)
                 else: os.environ["XDG_CONFIG_HOME"]=old
 
     def test_exp10_layout_defaults(self):
-        from beespector.settings import defaults
-        d=defaults(); self.assertTrue(d["status_bar_visible"]); self.assertTrue(d["global_toolbar_visible"]); self.assertTrue(d["shortcuts_bar_visible"]); self.assertTrue(d["action_toolbars_visible"]); self.assertTrue(d["find_bars_visible"]); self.assertEqual(d["global_toolbar_shortcuts"],[]); self.assertEqual(d["compare_layout"],"side_by_side"); self.assertFalse(d["compare_swapped"]); self.assertEqual(d["library_layout"],"floating"); self.assertEqual(d["library_sidebar_width"],320)
+        from beespector.settings import defaults, DEFAULT_GLOBAL_SHORTCUTS
+        d=defaults(); self.assertTrue(d["status_bar_visible"]); self.assertTrue(d["global_toolbar_visible"]); self.assertTrue(d["shortcuts_bar_visible"]); self.assertTrue(d["action_toolbars_visible"]); self.assertTrue(d["search_bars_visible"]); self.assertEqual(d["global_toolbar_shortcuts"],list(DEFAULT_GLOBAL_SHORTCUTS)); self.assertEqual(d["compare_layout"],"side_by_side"); self.assertFalse(d["compare_swapped"]); self.assertEqual(d["library_layout"],"floating"); self.assertEqual(d["library_sidebar_width"],320)
 
     def test_compare_layout_validation(self):
         from beespector.settings import load_settings, config_path
