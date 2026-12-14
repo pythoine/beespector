@@ -1,0 +1,205 @@
+/*
+ * Beespector 0.1.3 — LinSpectacles Light application shell.
+ * Authority: LinSpectacles Kernel Modules 1.0.5-exp1.
+ * No application font declaration. HexView canvas colours are not owned by the shell theme.
+ */
+QMainWindow, QDialog { background-color: #d4d4d4; }
+QLabel { background-color: transparent; color: #202020; }
+
+QMenuBar { background-color: #d4d4d4; color: #202020; spacing: 3px; }
+QMenuBar::item { background-color: transparent; padding: 5px 8px; border: 1px solid transparent; border-radius: 3px; }
+QMenuBar::item:selected { background-color: #dcecf8; color: #202020; }
+QMenuBar::item:pressed { background-color: #0b64a0; color: #ffffff; }
+
+QMenu { background-color: #f4f4f4; color: #202020; border: 1px solid #b2b2b2; padding: 3px; }
+QMenu::item { background-color: transparent; color: #202020; padding: 5px 28px 5px 12px; border-radius: 3px; }
+QMenu::item:selected { background-color: #0b64a0; color: #ffffff; }
+QMenu::item:disabled { color: #999999; }
+QMenu::separator { height: 1px; background-color: #b2b2b2; margin: 4px 7px; }
+
+QPushButton, QToolButton {
+    background-color: #e4e4e4; color: #202020;
+    border: 1px solid #b2b2b2; border-radius: 3px; padding: 4px 8px;
+}
+QPushButton:hover, QToolButton:hover { background-color: #dcecf8; border-color: #0b64a0; color: #202020; }
+QPushButton:pressed, QToolButton:pressed, QToolButton:checked {
+    background-color: #c5e0f2; border-color: #0b64a0; color: #202020;
+}
+QPushButton:disabled, QToolButton:disabled { background-color: #d0d0d0; color: #999999; border-color: #cccccc; }
+QToolButton::menu-indicator { image: none; width: 0px; }
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background-color: #f4f4f4; color: #202020;
+    border: 1px solid #b2b2b2; border-radius: 4px; padding: 4px 8px;
+    selection-background-color: #0b64a0; selection-color: #ffffff;
+}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border: 1px solid #0b64a0; }
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {
+    background-color: #d0d0d0; color: #999999; border-color: #cccccc;
+}
+QComboBox::drop-down { border: 0; width: 22px; }
+QComboBox QAbstractItemView {
+    background-color: #f4f4f4; color: #202020; border: 1px solid #b2b2b2;
+    selection-background-color: #0b64a0; selection-color: #ffffff; outline: 0;
+}
+
+QTextEdit, QPlainTextEdit {
+    background-color: #f4f4f4; color: #202020; border: 1px solid #b2b2b2;
+    selection-background-color: #0b64a0; selection-color: #ffffff;
+}
+QGroupBox {
+    border: 1px solid #b2b2b2; border-radius: 6px; margin-top: 6px;
+    padding-top: 10px; background-color: #e4e4e4; color: #202020;
+}
+QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; color: #202020; }
+QCheckBox, QRadioButton { background-color: transparent; color: #202020; spacing: 6px; }
+QCheckBox:disabled, QRadioButton:disabled { color: #999999; }
+
+QAbstractItemView {
+    background-color: #f4f4f4; alternate-background-color: #e4e4e4; color: #202020;
+    border: 1px solid #b2b2b2; selection-background-color: #0b64a0;
+    selection-color: #ffffff; outline: 0;
+}
+QHeaderView::section { background-color: #e4e4e4; color: #202020; padding: 5px; border: 1px solid #b2b2b2; }
+
+QTabWidget::pane { border: 1px solid #b2b2b2; background-color: #d4d4d4; }
+QTabBar::tab {
+    background-color: #e4e4e4; color: #4a4a4a; padding: 8px 16px;
+    border: 1px solid #b2b2b2; border-bottom: none;
+    border-top-left-radius: 4px; border-top-right-radius: 4px; margin-right: 2px;
+}
+QTabBar::tab:selected { background-color: #0b64a0; color: #ffffff; }
+QTabBar::tab:hover:!selected { background-color: #dcecf8; color: #202020; }
+
+QStatusBar { background-color: #d4d4d4; color: #303030; border-top: 1px solid #b2b2b2; }
+QStatusBar QLabel { color: #303030; }
+QStatusBar::item { border: none; }
+
+QScrollBar:vertical, QScrollBar:horizontal { background: #d4d4d4; border: none; width: 10px; height: 10px; }
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: #b0b0b0; border-radius: 5px; }
+QScrollBar::handle:vertical { min-height: 24px; }
+QScrollBar::handle:horizontal { min-width: 24px; }
+QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #8e8e8e; }
+QScrollBar::add-line, QScrollBar::sub-line { background: #e4e4e4; border: none; width: 0px; height: 0px; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+
+QToolTip { background-color: #f4f4f4; color: #202020; border: 1px solid #b2b2b2; padding: 4px; }
+
+/*
+ * Keyboard Shortcuts dialog authority:
+ * LinSpectacles Kernel Modules 1.0.5-exp1 LIGHT_STYLESHEET.
+ * Font face intentionally remains Beespector/host-controlled.
+ */
+QDialog#keyboardShortcutsDialog {
+    background-color: #f3f3f3;
+    color: #202020;
+    font-size: 10pt;
+}
+QDialog#keyboardShortcutsDialog QLineEdit,
+QDialog#keyboardShortcutsDialog QComboBox {
+    background-color: #ffffff;
+    color: #202020;
+    border: 1px solid #aaaaaa;
+    border-radius: 4px;
+    padding: 4px 8px;
+    selection-background-color: #0b64a0;
+    selection-color: #ffffff;
+}
+QDialog#keyboardShortcutsDialog QLineEdit:focus,
+QDialog#keyboardShortcutsDialog QComboBox:focus {
+    border: 1px solid #0b64a0;
+}
+QComboBox#keyboardShortcutsMenu QAbstractItemView {
+    background-color: #ffffff;
+    color: #202020;
+    selection-background-color: #0b64a0;
+    selection-color: #ffffff;
+}
+QDialog#keyboardShortcutsDialog QTableWidget {
+    background-color: #ffffff;
+    alternate-background-color: #f0f0f0;
+    color: #202020;
+    gridline-color: #d0d0d0;
+    border: 1px solid #b8b8b8;
+    border-radius: 4px;
+}
+QDialog#keyboardShortcutsDialog QTableWidget::item:selected {
+    background-color: #0b64a0;
+    color: #ffffff;
+}
+QDialog#keyboardShortcutsDialog QHeaderView::section {
+    background-color: #e6e6e6;
+    color: #202020;
+    padding: 5px;
+    border: 1px solid #b8b8b8;
+    font-weight: bold;
+}
+QDialog#keyboardShortcutsDialog QPushButton {
+    background-color: #f7f7f7;
+    color: #202020;
+    border: 1px solid #aaaaaa;
+    border-radius: 3px;
+    padding: 4px 8px;
+}
+QDialog#keyboardShortcutsDialog QPushButton:hover {
+    background-color: #dcecf8;
+    border-color: #0b64a0;
+}
+QDialog#keyboardShortcutsDialog QPushButton:pressed {
+    background-color: #c5e0f2;
+    border-color: #aaaaaa;
+}
+QDialog#keyboardShortcutsDialog QPushButton:disabled {
+    background-color: #eeeeee;
+    color: #999999;
+    border-color: #cccccc;
+}
+QDialog#keyboardShortcutsDialog QScrollBar:vertical,
+QDialog#keyboardShortcutsDialog QScrollBar:horizontal {
+    background: #f3f3f3;
+    border: none;
+    width: 10px;
+    height: 10px;
+}
+QDialog#keyboardShortcutsDialog QScrollBar::handle:vertical,
+QDialog#keyboardShortcutsDialog QScrollBar::handle:horizontal {
+    background: #b0b0b0;
+    border-radius: 5px;
+}
+QDialog#keyboardShortcutsDialog QScrollBar::handle:vertical:hover,
+QDialog#keyboardShortcutsDialog QScrollBar::handle:horizontal:hover {
+    background: #8e8e8e;
+}
+
+
+/* Full's existing compact toolbar geometry; retain its original icon sizes. */
+QToolBar#GlobalShortcutStrip { padding: 0px; margin: 0px; border: none; spacing: 2px; }
+/* Fixed application geometry; content-box minima account for theme borders. */
+QToolButton[beeGeometry="actionButton"], QToolButton[beeGeometry="actionButton"]:pressed, QToolButton[beeGeometry="actionButton"]:checked { margin: 0px; padding: 0px; min-height: 50px; min-width: 50px; }
+QToolButton[beeGeometry="globalShortcut"], QToolButton[beeGeometry="globalShortcut"]:pressed, QToolButton[beeGeometry="globalShortcut"]:checked { margin: 0px; padding: 0px; min-height: 30px; min-width: 30px; }
+QToolButton[beeGeometry="searchButton"], QToolButton[beeGeometry="searchButton"]:pressed, QToolButton[beeGeometry="searchButton"]:checked { margin: 0px; padding: 0px; min-height: 30px; min-width: 30px; }
+QToolButton[beeGeometry="globalMenu"], QToolButton[beeGeometry="globalMenu"]:pressed, QToolButton[beeGeometry="globalMenu"]:checked { margin: 0px; padding: 0px 6px; min-height: 30px; min-width: 54px; }
+QComboBox[beeGeometry="searchSelector"] { margin: 0px; padding: 0px 22px 0px 5px; min-height: 30px; min-width: 89px; }
+QLineEdit[beeGeometry="searchEntry"] { margin: 0px; padding: 0px 5px; min-height: 30px; min-width: 168px; }
+QLabel#FileRoleLabel { font-weight: bold; }
+QLabel#FilePathLabel { font-weight: normal; }
+
+/* Byte Library filter controls: 32px including theme borders. */
+QLineEdit[beeGeometry="librarySearch"] { margin: 0px; padding-top: 0px; padding-bottom: 0px; min-height: 30px; }
+QComboBox[beeGeometry="libraryCategory"] { margin: 0px; padding-top: 0px; padding-bottom: 0px; min-height: 30px; }
+
+/* Byte Library: explicit shell surfaces, independent of host palette. */
+QFrame#ByteLibrarySidebar, QWidget#ByteLibraryHeader, QWidget#ByteLibraryContents,
+QSplitter#ByteLibraryBodySplitter, QSplitter#ByteLibraryWorkspaceSplitter::handle,
+QSplitter#ByteLibraryBodySplitter::handle { background-color: #d4d4d4; color: #202020; }
+QLabel#ByteLibraryTitle { background-color: transparent; color: #202020; }
+
+/* Toolbar divider colours from 0.1.8; other shell colours remain 0.1.9. */
+QFrame#ToolbarSeparator { background: transparent; border: none; border-left: 1px solid #b8b8b8; }
+QToolBar#GlobalShortcutStrip::separator { background: transparent; border-left: 1px solid #b8b8b8; }
+
+/* Byte Library action buttons: 32px including theme borders. */
+QPushButton[beeGeometry="libraryButton"], QPushButton[beeGeometry="libraryButton"]:pressed { margin: 0px; padding-top: 0px; padding-bottom: 0px; min-height: 30px; }
+
+/* Use list-style popup with the shared styled item delegate. */
+QComboBox { combobox-popup: 0; }
