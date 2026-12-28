@@ -147,7 +147,7 @@ class Convergence006Tests(unittest.TestCase):
             self.assertEqual(b.read_bytes(),b'bbbb'); self.assertEqual(set(root.iterdir()),{a,b})
 
     def test_repository_and_catalogue_identity(self):
-        self.assertEqual(REPOSITORY_URL,'https://github.com/brunonlinespace/beespector')
+        self.assertEqual(REPOSITORY_URL,'https://github.com/pythoine/beespector')
         self.assertEqual(ISSUES_URL,REPOSITORY_URL+'/issues')
         self.assertEqual(len(SIGNATURES),259); self.assertEqual(len(library_rows()),270)
 

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,
     QListWidget,QListWidgetItem,QPlainTextEdit,QWidget,QDialogButtonBox,QTableWidget,
     QTableWidgetItem,QHeaderView,QAbstractItemView,QSpinBox,QTabWidget,QTreeWidget,QTreeWidgetItem,QFileDialog,QApplication,QSplitter,QMessageBox,QSizePolicy)
 from . import APP_NAME, APP_VERSION, REPOSITORY_URL
-from .byte_source import ByteSource
+from .byte_source import ByteSource, SourceChangedError, SOURCE_CHANGED_MESSAGE
 from .formatting import human_size, as_hex
 from .signatures import library_rows
 from .metadata import metadata_snapshot, serialise_metadata_snapshot
@@ -108,6 +108,8 @@ class HashWorker(QObject):
                 value=s.sha256(cancelled=lambda:getattr(self,"cancelled",lambda:False)() or QThread.currentThread().isInterruptionRequested())
                 if value is not None: s.verify_unchanged()
             self.done.emit(value)
+        except SourceChangedError as e:
+            self.source.mark_invalid(); self.failed.emit(str(e))
         except Exception as e: self.failed.emit(str(e))
 
 class FileInfoDialog(QDialog):
@@ -133,6 +135,10 @@ class FileInfoDialog(QDialog):
             self.copy_btn.setEnabled(False); self.export_btn.setEnabled(False); self.hash_btn.setEnabled(False); return
         try:
             snap=metadata_snapshot(source)
+        except SourceChangedError as exc:
+            self._fill_tree("Summary",[("Inspection status",str(exc))])
+            self.copy_btn.setEnabled(False); self.export_btn.setEnabled(False); self.hash_btn.setEnabled(False)
+            return
         except Exception as exc:
             snap={"Summary":[("Inspection status",str(exc))],"Filesystem":[],"Embedded Metadata":[]}
         # Summary gets the most useful universal fields first.
@@ -143,15 +149,19 @@ class FileInfoDialog(QDialog):
     def _serialisable(self):
         return serialise_metadata_snapshot(self._snapshot)
     def _copy_all(self):
-        if not self._snapshot: return
+        if not self._snapshot or self.source is None: return
+        try: self.source.verify_unchanged()
+        except SourceChangedError:
+            self.set_source(self.source); return
         lines=[]
         for section,rows in self._snapshot.items():
             lines.append(f"[{section}]"); lines.extend(f"{k}: {v}" for k,v in rows); lines.append("")
         QApplication.clipboard().setText("\n".join(lines).rstrip()+"\n")
     def _export_json(self):
         if not self._snapshot or self.source is None: return
+        origin=self.source
         path,_=QFileDialog.getSaveFileName(None,"Export Metadata",filter="JSON files (*.json);;All files (*)")
-        if not path: return
+        if not path or self.source is not origin or not self._snapshot: return
         payload=(json.dumps(self._serialisable(),indent=2,ensure_ascii=False)+"\n").encode("utf-8")
         try:
             atomic_write_bytes(self.source,path,payload,protected_sources=self._protected_sources)
@@ -161,6 +171,9 @@ class FileInfoDialog(QDialog):
             QMessageBox.warning(self,"Export Metadata Failed",str(exc))
     def _hash(self):
         if self.source is None or self._thread: return
+        try: self.source.verify_unchanged()
+        except SourceChangedError:
+            self.set_source(self.source); return
         self.hash_btn.setEnabled(False); self.hash_item.setText(1,"Calculating…")
         w=HashWorker(self.source); self._hash_source=self.source; job=Job(self._job_owner,w,self._hash_done,self._hash_failed,self._clear_thread); self._thread=job; self._worker=w; job.start()
     def _hash_done(self,value):
@@ -170,9 +183,11 @@ class FileInfoDialog(QDialog):
             except Exception as exc: self._hash_failed(str(exc)); return
         text=value or "Cancelled"; self.hash_item.setText(1,text); self._snapshot["Integrity"]=[("SHA-256",text)]
     def _hash_failed(self,msg):
+        if msg==SOURCE_CHANGED_MESSAGE:
+            self.set_source(self.source); return
         text=f"Error: {msg}"; self.hash_item.setText(1,text); self._snapshot["Integrity"]=[("SHA-256",text)]
     def _clear_thread(self):
-        self._thread=None; self._worker=None; self._hash_source=None; self.hash_btn.setEnabled(self.source is not None)
+        self._thread=None; self._worker=None; self._hash_source=None; self.hash_btn.setEnabled(self.source is not None and bool(self._snapshot))
     def _cancel_hash(self):
         if self._thread: self._thread.cancel()
         self._clear_thread()

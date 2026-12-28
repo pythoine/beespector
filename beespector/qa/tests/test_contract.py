@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ContractTests(unittest.TestCase):
     def test_identity(self):
-        self.assertEqual((APP_NAME, APP_VERSION), ("Beespector", "1.0.0"))
+        self.assertEqual((APP_NAME, APP_VERSION), ("Beespector", "1.0.4"))
         self.assertEqual((APP_ID, COMPONENT_ID, PACKAGE_NAME, EXECUTABLE_NAME), ("beespector",)*4)
         self.assertEqual(APPSTREAM_ID, "io.github.brunonlinespace.beespector")
         self.assertEqual(DESKTOP_FILE_ID, "io.github.brunonlinespace.beespector.desktop")
@@ -28,6 +28,28 @@ class ContractTests(unittest.TestCase):
             if path.relative_to(ROOT).as_posix() in {"appearance.py","docs/CHANGELOG.md","docs/RELEASE_NOTES.md","docs/RELEASE_AUDIT.md"}:
                 text=text.replace("porta"+"pad 1.1.6", "").replace("porta"+"pad 1.1.9", "")
             self.assertNotIn("porta"+"pad",text,str(path))
+
+    def test_distribution_metadata(self):
+        manifest=json.loads((ROOT.parent/"suite-pythoine-component.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"],APP_VERSION)
+        self.assertEqual(manifest["repository"],"https://github.com/pythoine/beespector")
+        self.assertEqual(manifest["publisher_id"],ORGANISATION)
+        self.assertEqual(manifest["publisher"],ORGANISATION)
+        self.assertEqual(manifest["id"],COMPONENT_ID)
+        self.assertEqual(manifest["component_kind"],"reader")
+        self.assertEqual(manifest["portable_command"],["main.py"])
+        self.assertEqual(manifest["extensions"],[])
+        self.assertEqual(manifest["capabilities"],{"routing":False,"open":True,"create":False})
+        self.assertEqual(manifest["desktop_id"]+".desktop",DESKTOP_FILE_ID)
+        self.assertEqual(manifest["appstream_id"],APPSTREAM_ID)
+        self.assertEqual(manifest["project_license"],"GPL-3.0-or-later")
+        self.assertEqual(manifest["metadata_license"],"CC0-1.0")
+        self.assertEqual(manifest["desktop_categories"],["Utility","Viewer"])
+        self.assertEqual(manifest["mime_types"],["application/octet-stream"])
+        self.assertEqual(manifest["startup_wm_class"],EXECUTABLE_NAME)
+        self.assertEqual(manifest["packaging_requirements"],{"runtime_resources":["beespector/LICENSE"]})
+        self.assertTrue((ROOT/"LICENSE").is_file())
+        self.assertTrue((ROOT.parent/manifest["icon"]).is_file())
 
     def test_byte_engine_has_no_write_flags(self):
         text=(ROOT/"byte_source.py").read_text(encoding="utf-8")

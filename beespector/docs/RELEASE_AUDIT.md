@@ -1,3 +1,27 @@
+# Beespector 1.0.4 scoped audit
+
+Baseline: exact supplied Beespector 1.0.3 SHA-256 582c5240f68efba63211aab8be415bb3af533e406f3766acd50da56fd64eb17a. Suite Pythoine Package Acceptance Contract 1.3.0, Universal Technical Standards Chunks 1–3, Suite Pythoine 1.3.9 and Factory 8X-02 / 10X-05 define the scope. Only repository and release identity constants, source manifest metadata, authorised root README version and repository links, QA and release records change. The existing identity.json, application implementation, launcher, artwork, themes, licence, preferences and file associations are preserved. Native builds and platform acceptance remain required.
+
+---
+
+# Beespector 1.0.3 scoped audit
+
+Baseline: exact 1.0.2 SHA-256 25890b58d3c64dcdd0bc438ab2ca0bbb9a4ced63fd7c08608eec6a0d56861f34. Algorithm reference: Path Inspector 0.2.8 SHA-256 dd6aa768817f32d4ddc9429c4d8246b54be55912a599449f51a5e9257f01cff4. Verified byte acquisition checks the open descriptor and pathname(s) before and after non-empty reads, including nanosecond ctime where provided. A failed snapshot is sticky until reopen; ordinary EOF remains empty and short reads inside the declared file cannot be accepted as missing comparison bytes. The GUI revalidates cached visible data and comparison masks, routes acquisition failures through the source-bound reload workflow, rejects stale metadata/clipboard/worker results, and clears per-pane derived data. Whole-file and selection checksums verify operation boundaries and final cancellation. Existing ELF and ZIP interpretation, canvas colours, identity metadata and shell are preserved. This is detection, not a filesystem snapshot; Windows ctime semantics differ and filesystem timestamp guarantees vary. Live Qt and native Windows acceptance remain outstanding.
+
+---
+
+# Beespector 1.0.2 scoped audit
+
+Baseline: exact Beespector 1.0.1, SHA-256 a14f681e62846c29c7cf1afb6092960a2b748c0bdb5ae0d142de10f18f0d8951. Donor: LinSpectacles Path Inspector 0.2.8, archive SHA-256 dd6aa768817f32d4ddc9429c4d8246b54be55912a599449f51a5e9257f01cff4. `elf_core.py` is copied byte-for-byte from `path_inspector/elf_core.py`; the donor and recipient LICENSE files are identical GPL v3 texts, and both READMEs specify GPL v3 or later. Adopt the bounded ELF32/ELF64 header parser from LinSpectacles Path Inspector 0.2.8, including extended numbering, reserved encoding checks and expanded architecture identifiers. Report invalid or truncated ELF headers explicitly; successful header and declared table bounds validation does not validate payloads. Report the actual absolute offset of the winning signature without rereading candidates; the Byte Library retains catalogue offsets. Preserve ZIP/ZIP64 validation, source acquisition, rendering and all other inspection behaviour. Live Qt/platform acceptance remains required.
+
+---
+
+# Beespector 1.0.1 scoped audit
+
+Baseline: exact repacked 1.0.0 (SHA-256 72ab13d418d7782159e119ddb882dbe607ce9065f743c9daf29df559cb1aa0f0). Algorithm reference: LinSpectacles Path Inspector 0.2.8, hex_view.py. Count fully visible rows for navigation and partial rows only for painting, so the final row can fit at EOF. Use nearest-rounded integer proportional scrollbar mapping and page steps. Classify Detected Strings with up to three real source bytes of context at each viewport edge; retain existing colour definitions, comparison grid, and cache lifecycle. No metadata or byte-source integrity changes. Proportional scrolling remains quantised beyond Qt scrollbar capacity. Existing pane synchronisation is retained; live visual validation remains required.
+
+---
+
 # Beespector 1.0.0 scoped audit
 
 Baseline: exact supplied 0.2.3. Keyboard Shortcuts palette donor: Portapad 1.1.9, appearance.py (existing table colours). Refresh host palette and font on each shell application and observe application-level palette/font changes through the existing lifecycle-owned observer. Reinforce Keyboard Shortcuts alternating-row colours using the existing QSS values and preserve disabled combo entry contrast. Explicitly define shell placeholder colours from the existing disabled text palette. Retain separate Chicago95 and Raleigh stylesheets, original artwork and licence provenance; document intentional shared Chicago95 indicator/menu artwork. Preserve canvas colours, geometry, native choosers and inspection behaviour. Palette audit: placeholder foreground was host-derived on the shell; other unspecified palette roles are retained pending demonstrated rendering problems. No QSS or binary artwork changes. Live Qt/platform acceptance remains outstanding.

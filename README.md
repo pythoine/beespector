@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/brunonlinespace/beespector">
+  <a href="https://github.com/pythoine/beespector">
     <img
       src="beespector/assets/icons/beespector.png"
       alt="Beespector"
@@ -14,9 +14,9 @@
 
 Beespector is a strictly read-only binary, hexadecimal, metadata, and file-comparison inspector built for direct examination of ordinary files. It combines a virtualized Hex/ASCII viewer, bounded analysis tools, file-signature knowledge, metadata inspection, and exact two-file comparison without exposing the inspected files through an editing or write-back path.
 
-Current release: **1.0.0**
+Current release: **1.0.4**
 
-Repository: <https://github.com/brunonlinespace/beespector>
+Repository: <https://github.com/pythoine/beespector>
 
 ## What Beespector is
 
@@ -295,8 +295,8 @@ See `beespector/LICENSE` for the complete license text.
 
 ## Links
 
-- Beespector: <https://github.com/brunonlinespace/beespector>
-- Issues: <https://github.com/brunonlinespace/beespector/issues>
+- Beespector: <https://github.com/pythoine/beespector>
+- Issues: <https://github.com/pythoine/beespector/issues>
 - GitHub profile: <https://github.com/brunonlinespace/>
 
 Copyright © 2026 Bruno Machado.

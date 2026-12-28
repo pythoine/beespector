@@ -63,7 +63,7 @@ class Workspace013(unittest.TestCase):
         self.assertTrue(w._ensure_compare_page()); self.assertFalse(b.hidden)
         code=APP.read_text()
         self.assertIn('def run_comparison(self):\n        if not self.source or not self._compare_source or self._compare_thread: return\n        self._set_compare_panel_visible(True)',code)
-        self.assertIn('for pane in (self._primary_pane,self._compared_pane):\n            if pane is not None and pane.source is not None and pane.source.changed_on_disk():',code)
+        self.assertIn('for pane in (self._primary_pane,self._compared_pane):\n            if pane is not None and pane.source is not None and (pane._source_stale or pane.source.changed_on_disk()):',code)
 
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 try:

@@ -43,7 +43,7 @@ class Closure007(unittest.TestCase):
                 link.unlink(); link.symlink_to(b)
                 with self.assertRaises(SourceChangedError): source.verify_unchanged()
                 with self.assertRaises(SourceChangedError): source.verified_clone()
-                self.assertEqual(source.read(0,1),b'a')
+                with self.assertRaises(SourceChangedError): source.read(0,1)
 
     def test_cancel_after_final_progress_leaves_target_unchanged(self):
         with tempfile.TemporaryDirectory() as td:

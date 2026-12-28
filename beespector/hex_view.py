@@ -1,9 +1,11 @@
 from __future__ import annotations
 from bisect import bisect_right
-from PyQt6.QtCore import Qt, QRectF, pyqtSignal, QPoint
+from math import ceil
+from weakref import WeakSet
+from PyQt6.QtCore import Qt, QRectF, pyqtSignal, QPoint, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetricsF, QPainter, QPen, QKeySequence
 from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QMenu, QMessageBox
-from .byte_source import ByteSource
+from .byte_source import ByteSource, SourceChangedError, SOURCE_CHANGED_MESSAGE
 from .formatting import as_hex, as_compact_hex, as_escaped, as_ascii
 from .color_engine import byte_class, detected_string_mask
 from .colour_schemes import COLOUR_SCHEMES, DEFAULT_COLOUR_SCHEME
@@ -12,12 +14,18 @@ from .colour_schemes import COLOUR_SCHEMES, DEFAULT_COLOUR_SCHEME
 class HexView(QAbstractScrollArea):
     cursorChanged = pyqtSignal(object)
     selectionChanged = pyqtSignal(object, object)
+    sourceReadFailed = pyqtSignal(object)
     MAX_COPY_BYTES = 16 * 1024 * 1024
     MAX_SCROLL = 1_500_000_000
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.source: ByteSource | None = None
+        self._read_errors = []
+        self._reported_sources = WeakSet()
+        self._read_error_timer = QTimer(self)
+        self._read_error_timer.setSingleShot(True)
+        self._read_error_timer.timeout.connect(self._deliver_read_errors)
         self.bytes_per_row = 16
         self.show_ascii = True
         self.show_offset = True
@@ -138,7 +146,32 @@ class HexView(QAbstractScrollArea):
     def _invalidate_visible_cache(self):
         self._visible_cache_key = None; self._visible_cache_block = b""; self._visible_cache_strings = ()
 
+    def invalidate_source_data(self):
+        self._invalidate_visible_cache()
+        if self._difference_provider is not None:
+            self._difference_provider.clear()
+        self.viewport().update()
+
+    def _defer_read_error(self, exc):
+        self._invalidate_visible_cache()
+        if self._difference_provider is not None:
+            self._difference_provider.clear()
+        failed = exc.source or self.source
+        if failed is not None and failed not in self._reported_sources:
+            self._reported_sources.add(failed)
+            self._read_errors.append((self.source, self._difference_provider, failed))
+            self._read_error_timer.start(0)
+
+    def _deliver_read_errors(self):
+        pending, self._read_errors = self._read_errors, []
+        for bound, provider, failed in pending:
+            if self.source is bound and (failed is bound or
+                    (provider is not None and self._difference_provider is provider)):
+                self.sourceReadFailed.emit(failed)
+
     def set_source(self, source: ByteSource | None):
+        self._read_error_timer.stop()
+        self._read_errors.clear(); self._reported_sources.clear()
         self.source = source
         self._invalidate_visible_cache()
         self.cursor_offset = self.anchor_offset = 0
@@ -159,7 +192,14 @@ class HexView(QAbstractScrollArea):
         return (size + self.bytes_per_row - 1)//self.bytes_per_row
 
     def _visible_rows(self) -> int:
-        return max(1, int((self.viewport().height()-self.header_h)//self.line_h)+1)
+        # Navigation capacity counts only complete rows; retain a minimum of
+        # one logical row for very small viewports.
+        return max(1, int((self.viewport().height()-self.header_h)//self.line_h))
+
+    def _paint_rows(self) -> int:
+        # Paint a partially visible trailing row without counting it towards
+        # the scrollbar capacity. No body rows fit if the header fills it.
+        return max(0, ceil((self.viewport().height()-self.header_h)/self.line_h))
 
     def _row_to_scroll(self, row: int) -> int:
         # Scrollbar values represent the *top visible row*, whose logical range
@@ -168,13 +208,13 @@ class HexView(QAbstractScrollArea):
         total=max(0,self._total_rows()); visible=self._visible_rows(); max_top=max(0,total-visible)
         maxv=self.verticalScrollBar().maximum(); row=max(0,min(int(row),max_top))
         if max_top <= self.MAX_SCROLL: return min(row,maxv)
-        return int((row/max_top)*maxv) if max_top and maxv else 0
+        return (row*maxv + max_top//2)//max_top if max_top and maxv else 0
 
     def _scroll_to_row(self, value: int) -> int:
         total=max(0,self._total_rows()); visible=self._visible_rows(); max_top=max(0,total-visible)
         maxv=self.verticalScrollBar().maximum(); value=max(0,min(int(value),maxv))
         if max_top <= self.MAX_SCROLL: return min(value,max_top)
-        return int((value/maxv)*max_top) if maxv else 0
+        return (value*max_top + maxv//2)//maxv if maxv else 0
 
     def _offset_digits(self) -> int:
         return 8 if self._logical_size() <= 0xFFFFFFFF else 16
@@ -191,7 +231,7 @@ class HexView(QAbstractScrollArea):
         rows=self._total_rows(); visible=self._visible_rows(); logical=max(0,rows-visible)
         vmax=min(logical,self.MAX_SCROLL); self.verticalScrollBar().setRange(0,vmax)
         if logical <= self.MAX_SCROLL: self.verticalScrollBar().setPageStep(max(1,visible))
-        else: self.verticalScrollBar().setPageStep(max(1,int(visible/logical*self.MAX_SCROLL)))
+        else: self.verticalScrollBar().setPageStep(max(1,(visible*vmax + logical//2)//logical))
         hmax=max(0,self._content_width()-self.viewport().width())
         self.horizontalScrollBar().setRange(0,hmax); self.horizontalScrollBar().setPageStep(max(1,self.viewport().width()))
 
@@ -218,9 +258,24 @@ class HexView(QAbstractScrollArea):
     def _visible_block(self, block_start: int, actual_available: int):
         source_id = id(self.source) if self.source is not None else 0
         key = (source_id, int(block_start), int(actual_available))
+        if key == self._visible_cache_key and self.source is not None:
+            self.source.verify_unchanged()
         if key != self._visible_cache_key:
-            block = self.source.read(block_start, actual_available) if self.source and actual_available else b""
-            strings = detected_string_mask(block, minimum=4) if COLOUR_SCHEMES[self.colour_scheme].mode == "detected_strings" else (False,)*len(block)
+            if self.source and actual_available:
+                if COLOUR_SCHEMES[self.colour_scheme].mode == "detected_strings":
+                    # Three context bytes on either side suffice for every
+                    # printable run meeting the four-byte minimum. Never
+                    # read into the logical comparison padding.
+                    before = min(3, block_start)
+                    after = max(0, min(3, self.source.size-block_start-actual_available))
+                    extended = self.source.read(block_start-before, actual_available+before+after)
+                    block = extended[before:before+actual_available]
+                    strings = detected_string_mask(extended, minimum=4)[before:before+len(block)]
+                else:
+                    block = self.source.read(block_start, actual_available)
+                    strings = (False,)*len(block)
+            else:
+                block, strings = b"", ()
             self._visible_cache_key = key; self._visible_cache_block = block; self._visible_cache_strings = strings
         return self._visible_cache_block, self._visible_cache_strings
 
@@ -247,13 +302,20 @@ class HexView(QAbstractScrollArea):
             p.drawText(QRectF(20,self.header_h+20,rect.width()-40,60),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignTop,"Open a file to inspect its bytes.")
             return
 
-        top=self._scroll_to_row(self.verticalScrollBar().value()); rows=self._visible_rows()
+        top=self._scroll_to_row(self.verticalScrollBar().value()); rows=self._paint_rows()
         block_start=top*self.bytes_per_row
         actual_available=max(0,min(rows*self.bytes_per_row,self.source.size-block_start))
-        block,string_mask=self._visible_block(block_start,actual_available)
         logical_size=self._logical_size()
         visible_length=max(0,min(rows*self.bytes_per_row,logical_size-block_start))
-        diff_mask = self._difference_provider.mask(block_start,visible_length) if self._difference_provider is not None and visible_length else b""
+        try:
+            if not actual_available: self.source.verify_unchanged()
+            block,string_mask=self._visible_block(block_start,actual_available)
+            diff_mask = self._difference_provider.mask(block_start,visible_length) if self._difference_provider is not None and visible_length else b""
+        except SourceChangedError as exc:
+            self._defer_read_error(exc)
+            p.setPen(QColor(colors["placeholder"]))
+            p.drawText(QRectF(20,self.header_h+20,max(1,rect.width()-40),60),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignTop,SOURCE_CHANGED_MESSAGE)
+            return
         sel0,sel1=self.selection_range()
         for vr in range(rows):
             row=top+vr; off=row*self.bytes_per_row
@@ -403,6 +465,8 @@ class HexView(QAbstractScrollArea):
 
     def copy_selection(self, kind="hex"):
         try: data=self.selected_bytes(self.MAX_COPY_BYTES)
+        except SourceChangedError as exc:
+            self._defer_read_error(exc); return
         except ValueError as exc:
             QMessageBox.information(self,"Selection Too Large to Copy",str(exc)); return
         if not data: return
@@ -421,6 +485,8 @@ class HexView(QAbstractScrollArea):
     def copy_offset_and_bytes(self):
         if not self.source: return
         try: data=self.selected_bytes(self.MAX_COPY_BYTES)
+        except SourceChangedError as exc:
+            self._defer_read_error(exc); return
         except ValueError as exc:
             QMessageBox.information(self,"Selection Too Large to Copy",str(exc)); return
         a,b=self.selection_range()

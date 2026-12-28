@@ -23,7 +23,7 @@ class MetadataTests(unittest.TestCase):
 
     def test_elf_header(self):
         with tempfile.TemporaryDirectory() as td:
-            p=Path(td)/"x.elf"; data=bytearray(64); data[:4]=b"\x7fELF"; data[4]=2; data[5]=1; data[6]=1; data[7]=3; data[16:18]=(2).to_bytes(2,"little"); data[18:20]=(62).to_bytes(2,"little"); p.write_bytes(data)
+            p=Path(td)/"x.elf"; data=bytearray(64); data[:4]=b"\x7fELF"; data[4]=2; data[5]=1; data[6]=1; data[7]=3; data[16:18]=(2).to_bytes(2,"little"); data[18:20]=(62).to_bytes(2,"little"); data[20:24]=(1).to_bytes(4,"little"); data[52:54]=(64).to_bytes(2,"little"); p.write_bytes(data)
             with ByteSource(p) as src: rows=dict(embedded_metadata(src))
             self.assertEqual(rows["Class"],"64-bit"); self.assertEqual(rows["Architecture"],"x86-64"); self.assertEqual(rows["Endianness"],"Little endian")
 

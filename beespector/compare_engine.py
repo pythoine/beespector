@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import re
 from typing import Callable, Sequence
 
-from .byte_source import ByteSource
+from .byte_source import ByteSource, SourceChangedError, SOURCE_CHANGED_MESSAGE
 
 DEFAULT_INDEX_LIMIT = 10_000
 _FAST_CHUNK = 1024 * 1024
@@ -80,6 +80,7 @@ def difference_mask(primary: ByteSource, compared: ByteSource, start: int, lengt
     This is independent of the pre-index limit, so on-screen highlighting and
     on-demand navigation remain exact even after the retained range index fills.
     """
+    primary.verify_unchanged(); compared.verify_unchanged()
     start = max(0, int(start)); length = max(0, int(length))
     span = max(primary.size, compared.size)
     if length == 0 or start >= span:
@@ -93,9 +94,7 @@ def difference_mask(primary: ByteSource, compared: ByteSource, start: int, lengt
         common_len = common_end - start
         a = primary.read(start, common_len); b = compared.read(start, common_len)
         if len(a) != common_len or len(b) != common_len:
-            # A source changed while open.  Preserve exactness for the bytes that
-            # can still be observed; external-change handling will flag the file.
-            common_len = min(len(a), len(b))
+            raise SourceChangedError(SOURCE_CHANGED_MESSAGE, source=primary if len(a) != common_len else compared)
         if common_len and a[:common_len] != b[:common_len]:
             result[:common_len] = _xor_bytes(a[:common_len], b[:common_len]).translate(_DIFF_TRANSLATION)
 
@@ -104,6 +103,7 @@ def difference_mask(primary: ByteSource, compared: ByteSource, start: int, lengt
     if tail_end > tail_start:
         lo = tail_start - start; hi = tail_end - start
         result[lo:hi] = b"\x01" * (hi - lo)
+    primary.verify_unchanged(); compared.verify_unchanged()
     return bytes(result)
 
 
@@ -116,10 +116,16 @@ class VisibleDifferenceProvider:
 
     def mask(self, start: int, length: int) -> bytes:
         key = (max(0, int(start)), max(0, int(length)))
-        if key != self._key:
-            self._mask = difference_mask(self.primary, self.compared, *key)
-            self._key = key
-        return self._mask
+        try:
+            if key != self._key:
+                self._mask = difference_mask(self.primary, self.compared, *key)
+                self._key = key
+            else:
+                self.primary.verify_unchanged(); self.compared.verify_unchanged()
+            return self._mask
+        except SourceChangedError:
+            self.clear()
+            raise
 
     def clear(self) -> None:
         self._key = None; self._mask = b""
@@ -144,6 +150,8 @@ def compare_two(
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
     limit = _normalise_limit(max_ranges)
+    if cancelled and cancelled(): return None
+    primary.verify_unchanged(); compared.verify_unchanged()
     sizes = (primary.size, compared.size); common = min(sizes); span = max(sizes)
     ranges: list[DifferenceRange] = []
     range_count = 0; identical = 0; different = 0
@@ -192,10 +200,7 @@ def compare_two(
         take = min(chunk_size, common - pos)
         a = primary.read(pos, take); b = compared.read(pos, take)
         if len(a) != take or len(b) != take:
-            take = min(len(a), len(b))
-            if take <= 0:
-                break
-            a = a[:take]; b = b[:take]
+            raise SourceChangedError(SOURCE_CHANGED_MESSAGE, source=primary if len(a) != take else compared)
 
         if a == b:
             identical += take
@@ -237,9 +242,9 @@ def compare_two(
     elif progress:
         progress(span, span)
 
-    if identical + different < span:
-        different = span - identical
-
+    if cancelled and cancelled(): return None
+    primary.verify_unchanged(); compared.verify_unchanged()
+    if cancelled and cancelled(): return None
     return CompareResult(
         sizes, tuple(ranges), identical, different, span, range_count,
         limit is not None and range_count > len(ranges),
@@ -278,6 +283,8 @@ def compare_exact_sources(
         raise ValueError("chunk_size must be positive")
 
     limit = _normalise_limit(max_ranges)
+    if cancelled and cancelled(): return None
+    for source in sources: source.verify_unchanged()
     sizes = tuple(s.size for s in sources); span = max(sizes, default=0)
     ranges: list[DifferenceRange] = []
     range_count = 0; different = 0; identical = 0
@@ -320,6 +327,9 @@ def compare_exact_sources(
         if progress:
             progress(pos, span)
     close_range(span)
+    if cancelled and cancelled(): return None
+    for source in sources: source.verify_unchanged()
+    if cancelled and cancelled(): return None
     return CompareResult(
         sizes, tuple(ranges), identical, different, span, range_count,
         limit is not None and range_count > len(ranges),
@@ -352,6 +362,7 @@ def find_next_difference_start(primary: ByteSource, compared: ByteSource, curren
     navigation aligned with the exact range count by scanning byte changes only
     inside the common span and treating the tail boundary separately.
     """
+    primary.verify_unchanged(); compared.verify_unchanged()
     span = max(primary.size, compared.size)
     common = min(primary.size, compared.size)
     if span <= 0:
@@ -403,6 +414,7 @@ def _scan_previous_start(primary: ByteSource, compared: ByteSource, lower: int, 
 
 def find_previous_difference_start(primary: ByteSource, compared: ByteSource, current: int, *, wrap: bool = True) -> int | None:
     """Find the previous exact difference-range start, independent of the cap."""
+    primary.verify_unchanged(); compared.verify_unchanged()
     span = max(primary.size, compared.size)
     common = min(primary.size, compared.size)
     if span <= 0:

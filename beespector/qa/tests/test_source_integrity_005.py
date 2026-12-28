@@ -70,7 +70,8 @@ class SourceIntegrity005Tests(unittest.TestCase):
             with ByteSource(path) as source:
                 os.replace(path, old)
                 path.write_bytes(b'BBBB')
-                self.assertEqual(source.read(0, 4), b'AAAA')
+                with self.assertRaises(SourceChangedError):
+                    source.read(0, 4)
                 with self.assertRaises(SourceChangedError):
                     source.verified_clone()
                 with self.assertRaises(SourceChangedError):

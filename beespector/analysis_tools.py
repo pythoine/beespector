@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import zlib
 from typing import Callable, Iterable
-from .byte_source import ByteSource
+from .byte_source import ByteSource, SourceChangedError, SOURCE_CHANGED_MESSAGE
 from .persistence import atomic_output
 
 MAX_RESULTS = 10_000
@@ -47,15 +47,21 @@ def range_checksums(source: ByteSource, start: int, length: int, *, chunk_size: 
                     cancelled: Callable[[], bool] | None = None) -> dict[str, str] | None:
     if start < 0 or length < 0 or start + length > source.size:
         raise ValueError("checksum range is outside the file")
+    if chunk_size <= 0: raise ValueError("chunk_size must be positive")
+    if cancelled and cancelled(): return None
+    source.verify_unchanged()
     sha = hashlib.sha256(); md5 = hashlib.md5(); crc = 0
     pos = start; remaining = length
     while remaining:
         if cancelled and cancelled():
             return None
         data = source.read(pos, min(chunk_size, remaining))
-        if not data: break
+        if not data: raise SourceChangedError(SOURCE_CHANGED_MESSAGE, source=source)
         sha.update(data); md5.update(data); crc = zlib.crc32(data, crc)
         pos += len(data); remaining -= len(data)
+    if cancelled and cancelled(): return None
+    source.verify_unchanged()
+    if cancelled and cancelled(): return None
     return {"SHA-256": sha.hexdigest(), "MD5": md5.hexdigest(), "CRC32": f"{crc & 0xFFFFFFFF:08X}"}
 
 

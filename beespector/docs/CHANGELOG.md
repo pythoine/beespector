@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.4 — 2026-12-25
+
+- Align the canonical repository with Suite Pythoine 1.3.9 and declare the application-owned distribution metadata for Universal EXE Factory 8X-02 and Universal AppImage Factory 10X-05. Preserve existing desktop/AppStream identities, desktop categories, MIME association, window class, and the package-local GPL licence; explicitly include that licence in frozen resources. CC0-1.0 applies to AppStream metadata only. Preserve all existing inspection, comparison, appearance, configuration, and portable-launch behaviour. Publish AppImages using the conventional Beespector-version-architecture filename for Suite version recognition. Native build and launch acceptance remains required.
+
+## 1.0.3 — 2026-12-14
+
+- Verified byte acquisition checks the open descriptor and pathname(s) before and after non-empty reads, including nanosecond ctime where provided. A failed snapshot is sticky until reopen; ordinary EOF remains empty and short reads inside the declared file cannot be accepted as missing comparison bytes. The GUI revalidates cached visible data and comparison masks, routes acquisition failures through the source-bound reload workflow, rejects stale metadata/clipboard/worker results, and clears per-pane derived data. Whole-file and selection checksums verify operation boundaries and final cancellation. Existing ELF and ZIP interpretation, canvas colours, identity metadata and shell are preserved. This is detection, not a filesystem snapshot; Windows ctime semantics differ and filesystem timestamp guarantees vary. Live Qt and native Windows acceptance remain outstanding.
+
+## 1.0.2 — 2026-12-09
+
+- Adopt the bounded ELF32/ELF64 header parser from LinSpectacles Path Inspector 0.2.8, including extended numbering, reserved encoding checks and expanded architecture identifiers. Report invalid or truncated ELF headers explicitly; successful header and declared table bounds validation does not validate payloads. Report the actual absolute offset of the winning signature without rereading candidates; the Byte Library retains catalogue offsets. Preserve ZIP/ZIP64 validation, source acquisition, rendering and all other inspection behaviour.
+
+## 1.0.1 — 2026-12-09
+
+- Count fully visible rows for navigation and partial rows only for painting, so the final row can fit at EOF. Use nearest-rounded integer proportional scrollbar mapping and page steps. Classify Detected Strings with up to three real source bytes of context at each viewport edge; retain existing colour definitions, comparison grid, and cache lifecycle. No metadata or byte-source integrity changes.
+
 ## 1.0.0 — 2026-12-02
 
 - Refresh host palette and font on each shell application and observe application-level palette/font changes through the existing lifecycle-owned observer. Reinforce Keyboard Shortcuts alternating-row colours using the existing QSS values and preserve disabled combo entry contrast. Explicitly define shell placeholder colours from the existing disabled text palette. Retain separate Chicago95 and Raleigh stylesheets, original artwork and licence provenance; document intentional shared Chicago95 indicator/menu artwork. Preserve canvas colours, geometry, native choosers and inspection behaviour.

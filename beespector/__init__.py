@@ -1,5 +1,5 @@
 APP_NAME = "Beespector"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.4"
 APP_ID = "beespector"
 COMPONENT_ID = "beespector"
 PACKAGE_NAME = "beespector"
@@ -10,5 +10,5 @@ ORGANISATION = "brunonlinespace"
 ORGANISATION_DOMAIN = "brunonlinespace.github.io"
 SOURCE_ARCHIVE_PREFIX = "Beespector"
 
-REPOSITORY_URL = "https://github.com/brunonlinespace/beespector"
+REPOSITORY_URL = "https://github.com/pythoine/beespector"
 ISSUES_URL = f"{REPOSITORY_URL}/issues"

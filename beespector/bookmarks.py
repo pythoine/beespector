@@ -22,12 +22,14 @@ def bookmarks_path() -> Path:
 
 
 def source_fingerprint(source: ByteSource) -> str:
+    source.verify_unchanged()
     digest = hashlib.sha256()
     digest.update(b"Beespector bookmark fingerprint v1\0")
     digest.update(str(source.size).encode("ascii")); digest.update(b"\0")
     first = source.read(0, min(BLOCK, source.size)); digest.update(first)
     if source.size > BLOCK:
         last_start = max(0, source.size - BLOCK); digest.update(source.read(last_start, source.size-last_start))
+    source.verify_unchanged()
     return digest.hexdigest()
 
 

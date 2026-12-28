@@ -8,9 +8,9 @@
     "main.py"
   ],
   "icon": "beespector/assets/icons/beespector.png",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "publisher": "brunonlinespace",
-  "repository": "https://github.com/brunonlinespace/beespector",
+  "repository": "https://github.com/pythoine/beespector",
   "desktop_id": "io.github.brunonlinespace.beespector",
   "tagline": "Friendly. Fast. Focused.",
   "publisher_id": "brunonlinespace",
@@ -18,5 +18,24 @@
     "routing": false,
     "open": true,
     "create": false
+  },
+  "project_license": "GPL-3.0-or-later",
+  "metadata_license": "CC0-1.0",
+  "appstream_id": "io.github.brunonlinespace.beespector",
+  "desktop_categories": [
+    "Utility",
+    "Viewer"
+  ],
+  "mime_types": [
+    "application/octet-stream"
+  ],
+  "startup_wm_class": "beespector",
+  "summary": "Read-only binary, hexadecimal and file-inspection utility",
+  "developer_name": "Bruno Machado",
+  "release_date": "2026-12-25",
+  "packaging_requirements": {
+    "runtime_resources": [
+      "beespector/LICENSE"
+    ]
   }
 }

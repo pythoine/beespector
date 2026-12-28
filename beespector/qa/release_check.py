@@ -10,7 +10,7 @@ errors=[]
 def need(cond,msg):
     if not cond: errors.append(msg)
 
-need((APP_NAME,APP_VERSION,APP_ID)==('Beespector','1.0.0','beespector'),'application identity/version mismatch')
+need((APP_NAME,APP_VERSION,APP_ID)==('Beespector','1.0.4','beespector'),'application identity/version mismatch')
 need(set(p.name for p in root.iterdir() if p.name!='__pycache__')=={'README.md','main.py','suite-pythoine-component.json','beespector'},'portable root must contain README.md, main.py, suite-pythoine-component.json and beespector/')
 ident_path=pkg/'identity.json'; need(ident_path.is_file(),'missing source identity manifest')
 if ident_path.is_file():
@@ -181,7 +181,7 @@ need('set_difference_provider' in hexview and '_visible_block' in hexview,'visib
 
 # About/branding and toolbar artwork retained.
 need('Friendly. Fast. Focused.' in dialogs,'About slogan mismatch')
-need(REPOSITORY_URL=='https://github.com/brunonlinespace/beespector' and ISSUES_URL==REPOSITORY_URL+'/issues','official repository mismatch')
+need(REPOSITORY_URL=='https://github.com/pythoine/beespector' and ISSUES_URL==REPOSITORY_URL+'/issues','official repository mismatch')
 need('QUrl(REPOSITORY_URL)' in app and 'QUrl(ISSUES_URL)' in app and '{REPOSITORY_URL}' in dialogs,'Help/About must use shared identity')
 master=pkg/'assets/icons/beespector-master.png'; need(master.is_file(),'missing official master logo')
 if master.is_file(): need(hashlib.sha256(master.read_bytes()).hexdigest()=='0dea51122d069c3d97922d14657189bba859f4a4747ca92a776f54004e2b98ed','official roundel master logo hash mismatch')
@@ -196,11 +196,26 @@ need(component_manifest.is_file(),'missing Suite Pythoine component manifest')
 if component_manifest.is_file():
     cm=json.loads(component_manifest.read_text(encoding='utf-8'))
     need(cm.get('id')=='beespector' and cm.get('component_kind')=='reader','Suite component reader identity mismatch')
-    need(cm.get('version')=='1.0.0','Suite component version mismatch')
+    need(cm.get('version')=='1.0.4','Suite component version mismatch')
     need(cm.get('extensions')==[],'Beespector must remain non-routable')
     need(cm.get('portable_command')==['main.py'],'portable command mismatch')
     need(cm.get('capabilities')=={'routing':False,'open':True,'create':False},'Suite capability mismatch')
     need(cm.get('tagline')=='Friendly. Fast. Focused.','Suite slogan mismatch')
+    expected_distribution={
+        'repository':REPOSITORY_URL, 'publisher':'brunonlinespace', 'publisher_id':'brunonlinespace',
+        'desktop_id':DESKTOP_FILE_ID.removesuffix('.desktop'), 'appstream_id':APPSTREAM_ID,
+        'project_license':'GPL-3.0-or-later', 'metadata_license':'CC0-1.0',
+        'desktop_categories':['Utility','Viewer'], 'mime_types':['application/octet-stream'],
+        'startup_wm_class':'beespector', 'summary':'Read-only binary, hexadecimal and file-inspection utility',
+        'developer_name':'Bruno Machado', 'release_date':'2026-12-25',
+        'packaging_requirements':{'runtime_resources':['beespector/LICENSE']},
+    }
+    for key,value in expected_distribution.items():
+        need(cm.get(key)==value,f'distribution metadata mismatch: {key}')
+    need((pkg/'LICENSE').is_file(),'application licence resource missing')
+    need((root/cm.get('icon','')).is_file(),'declared PNG icon missing')
+    if ident_path.is_file():
+        need(hashlib.sha256(ident_path.read_bytes()).hexdigest()=='c4956eceec4fe3dd11364d468edcdfdc55029fc472b5768af768a842be38dfa5','locked identity.json changed')
 # Source manifest integrity.
 manifest=pkg/'SOURCE_MANIFEST.sha256'
 if manifest.is_file():

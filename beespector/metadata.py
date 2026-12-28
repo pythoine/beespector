@@ -25,7 +25,8 @@ import struct
 from typing import Any
 
 from .byte_source import ByteSource, SourceChangedError
-from .signatures import identify_source, offset_text, extensions_text
+from .signatures import identify_source_match, extensions_text
+from .elf_core import parse_elf_header
 
 MAX_METADATA_READ = 2 * 1024 * 1024
 MAX_ZIP_MEMBERS = 20_000
@@ -144,7 +145,8 @@ def filesystem_metadata(source: ByteSource) -> list[tuple[str, str]]:
 
 
 def identification_metadata(source: ByteSource) -> list[tuple[str, str]]:
-    sig = identify_source(source)
+    match = identify_source_match(source)
+    sig = match[0] if match else None
     mime = mimetypes.guess_type(str(source.path))[0] or "application/octet-stream"
     rows = [
         ("Extension", source.path.suffix or "None"),
@@ -154,7 +156,7 @@ def identification_metadata(source: ByteSource) -> list[tuple[str, str]]:
     ]
     if sig:
         rows.extend([
-            ("Signature offset", offset_text(sig)),
+            ("Signature offset", f"0x{match[1]:X}" if match[1] >= 10 else str(match[1])),
             ("Signature bytes", sig.pattern.hex(" ").upper()),
             ("Known extensions", extensions_text(sig)),
             ("Signature knowledge", sig.description),
@@ -243,16 +245,27 @@ def _sqlite_metadata(source: ByteSource) -> list[tuple[str, str]]:
 
 
 def _elf_metadata(source: ByteSource) -> list[tuple[str, str]]:
-    ident=source.read(0,64)
-    if len(ident)<20 or ident[:4] != b"\x7fELF": return []
-    cls={1:"32-bit",2:"64-bit"}.get(ident[4],"Unknown")
-    endian={1:"Little endian",2:"Big endian"}.get(ident[5],"Unknown")
-    osabi={0:"System V",3:"Linux",6:"Solaris",9:"FreeBSD"}.get(ident[7],f"ABI {ident[7]}")
-    byteorder="little" if ident[5]==1 else "big"
-    e_type=int.from_bytes(ident[16:18],byteorder); machine=int.from_bytes(ident[18:20],byteorder)
-    types={1:"Relocatable",2:"Executable",3:"Shared object",4:"Core"}
-    machines={3:"x86",40:"ARM",62:"x86-64",183:"AArch64",243:"RISC-V"}
-    return [("Format","ELF"),("Class",cls),("Endianness",endian),("OS/ABI",osabi),("Object type",types.get(e_type,str(e_type))),("Architecture",machines.get(machine,f"Machine {machine}"))]
+    # Shared bounded interpretation; source acquisition stays with Beespector.
+    header_bytes = source.read(0, 64)
+    header = parse_elf_header(header_bytes, file_size=source.size)
+    if header.status == "needs_section_zero":
+        entry_zero = source.read(header.section_zero_offset,
+                                 header.section_zero_entry_size)
+        header = parse_elf_header(header_bytes, file_size=source.size,
+                                  section_zero=entry_zero)
+    if header.status == "not_elf":
+        return []
+    if header.status == "invalid":
+        return [("Format", "ELF"), ("Status", f"Invalid ELF: {header.reason}")]
+    osabi = {0: "System V", 3: "Linux", 6: "Solaris", 9: "FreeBSD"}.get(
+        header.osabi, f"ABI {header.osabi}")
+    return [("Format", "ELF"),
+            ("Class", "32-bit" if header.elf_class == 1 else "64-bit"),
+            ("Endianness", header.byte_order),
+            ("OS/ABI", osabi),
+            ("Object type", "Shared object" if header.object_type == "Shared Object" else header.object_type),
+            ("Architecture", header.architecture),
+            ("Status", "ELF header and declared table bounds validated; payloads not validated.")]
 
 
 def _pe_metadata(source: ByteSource) -> list[tuple[str, str]]:

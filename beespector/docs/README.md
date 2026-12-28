@@ -1,4 +1,12 @@
-# Beespector 1.0.0
+# Beespector 1.0.4
+
+## 1.0.4 universal technical and Suite compliance
+
+Align the canonical repository with Suite Pythoine 1.3.9 and declare the application-owned distribution metadata for Universal EXE Factory 8X-02 and Universal AppImage Factory 10X-05. Preserve existing desktop/AppStream identities, desktop categories, MIME association, window class, and the package-local GPL licence; explicitly include that licence in frozen resources. CC0-1.0 applies to AppStream metadata only. Preserve all existing inspection, comparison, appearance, configuration, and portable-launch behaviour. Publish AppImages using the conventional Beespector-version-architecture filename for Suite version recognition. Native build and launch acceptance remains required.
+
+## 1.0.3 source integrity
+
+Verified byte acquisition checks the open descriptor and pathname(s) before and after non-empty reads, including nanosecond ctime where provided. A failed snapshot is sticky until reopen; ordinary EOF remains empty and short reads inside the declared file cannot be accepted as missing comparison bytes. The GUI revalidates cached visible data and comparison masks, routes acquisition failures through the source-bound reload workflow, rejects stale metadata/clipboard/worker results, and clears per-pane derived data. Whole-file and selection checksums verify operation boundaries and final cancellation. Existing ELF and ZIP interpretation, canvas colours, identity metadata and shell are preserved. This is detection, not a filesystem snapshot; Windows ctime semantics differ and filesystem timestamp guarantees vary. Live Qt and native Windows acceptance remain outstanding.
 
 ## Application appearance
 
@@ -182,7 +190,7 @@ The read-only metadata inspector retains:
 - Embedded Metadata;
 - Integrity.
 
-Bounded embedded metadata readers cover PNG, JPEG, GIF, ZIP-family containers, PDF, ELF, Windows PE, SQLite and RIFF/WAVE. Unknown files remain valid and still receive universal filesystem/signature information.
+Bounded embedded metadata readers cover PNG, JPEG, GIF, ZIP-family containers, PDF, ELF, Windows PE, SQLite and RIFF/WAVE. Unknown files remain valid and still receive universal filesystem/signature information. ELF inspection validates the header and declared table bounds, not section/segment payloads. Invalid or truncated headers receive an explicit status. Identification reports the actual winning signature offset; the Byte Library lists catalogue offsets.
 
 ## Drag and drop
 

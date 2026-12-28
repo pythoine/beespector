@@ -27,7 +27,10 @@ SOURCE_CHANGED_MESSAGE = "File changed on disk — Reload required."
 
 
 class SourceChangedError(RuntimeError):
-    """Raised when the pathname/file object no longer matches the open snapshot."""
+    """Raised when the open snapshot is no longer safe to consume."""
+    def __init__(self, message=SOURCE_CHANGED_MESSAGE, *, source=None):
+        super().__init__(message)
+        self.source = source
 
 
 @dataclass(frozen=True)
@@ -37,13 +40,14 @@ class SourceStat:
     size: int
     mtime_ns: int
     mode: int
+    ctime_ns: int
 
     @classmethod
     def from_stat(cls, st: os.stat_result) -> "SourceStat":
-        return cls(st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode)
+        return cls(st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode, st.st_ctime_ns)
 
-    def identity_tuple(self) -> tuple[int, int, int, int]:
-        return (self.device, self.inode, self.size, self.mtime_ns)
+    def identity_tuple(self) -> tuple[int, int, int, int, int]:
+        return (self.device, self.inode, self.size, self.mtime_ns, self.ctime_ns)
 
 
 class ByteSource:
@@ -55,6 +59,7 @@ class ByteSource:
         self._stat: SourceStat | None = None
         self.used_noatime = False
         self._seek_lock = threading.RLock()
+        self._invalid = False
         self._open()
         with _LIVE_LOCK:
             _LIVE_SOURCES.add(self)
@@ -119,16 +124,38 @@ class ByteSource:
     def read(self, offset: int, length: int) -> bytes:
         if offset < 0 or length < 0:
             raise ValueError("offset and length must be non-negative")
-        if length == 0 or offset >= self.size:
-            return b""
-        length = min(length, self.size - offset)
-        if hasattr(os, "pread"):
-            return os.pread(self.fileno(), length, offset)
-        # Windows lacks os.pread. The descriptor remains O_RDONLY; serialize the
-        # seek/read pair so random reads cannot race within one ByteSource.
         with self._seek_lock:
-            os.lseek(self.fileno(), offset, os.SEEK_SET)
-            return os.read(self.fileno(), length)
+            self.verify_unchanged()
+            if length == 0 or offset >= self.size:
+                return b""
+            length = min(length, self.size - offset)
+            parts = []
+            remaining = length
+            try:
+                while remaining:
+                    if hasattr(os, "pread"):
+                        data = os.pread(self.fileno(), remaining, offset)
+                    else:
+                        os.lseek(self.fileno(), offset, os.SEEK_SET)
+                        data = os.read(self.fileno(), remaining)
+                    if not data:
+                        self._invalidate()
+                    parts.append(data)
+                    offset += len(data)
+                    remaining -= len(data)
+            except OSError as exc:
+                self._invalidate(exc)
+            self.verify_unchanged()
+            return parts[0] if len(parts) == 1 else b"".join(parts)
+
+    def _invalidate(self, cause=None):
+        # Once a snapshot has failed, only reopening can establish a new one.
+        self.mark_invalid()
+        raise SourceChangedError(SOURCE_CHANGED_MESSAGE, source=self) from cause
+
+    def mark_invalid(self):
+        with self._seek_lock:
+            self._invalid = True
 
     def iter_chunks(self, chunk_size: int = 1024 * 1024, *, start: int = 0) -> Iterator[tuple[int, bytes]]:
         if chunk_size <= 0:
@@ -142,15 +169,22 @@ class ByteSource:
             pos += len(data)
 
     def sha256(self, chunk_size: int = 4 * 1024 * 1024, cancelled: Callable[[], bool] | None = None) -> str | None:
+        if chunk_size <= 0: raise ValueError("chunk_size must be positive")
+        if cancelled and cancelled(): return None
+        self.verify_unchanged()
         digest = hashlib.sha256()
         for _, data in self.iter_chunks(chunk_size):
             if cancelled and cancelled():
                 return None
             digest.update(data)
+        if cancelled and cancelled(): return None
+        self.verify_unchanged()
+        if cancelled and cancelled(): return None
         return digest.hexdigest()
 
     def _matches_snapshot(self, st: os.stat_result) -> bool:
-        return SourceStat.from_stat(st).identity_tuple() == self.snapshot.identity_tuple()
+        snap = self.snapshot
+        return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns) == snap.identity_tuple()
 
     def verify_unchanged(self) -> bool:
         """Require both the open file object and its pathname to match the snapshot.
@@ -158,18 +192,22 @@ class ByteSource:
         This catches ordinary in-place modification as well as a pathname being
         replaced while Beespector still has the original inode open.
         """
-        if self.closed:
-            raise ValueError("ByteSource is closed")
-        try:
-            with self._seek_lock:
+        with self._seek_lock:
+            if self._invalid or self.closed:
+                self._invalidate()
+            try:
                 fd_stat = os.fstat(self.fileno())
-            path_stat = os.stat(self.path, follow_symlinks=True)
-            original_stat = os.stat(self.original_path, follow_symlinks=True)
-        except OSError as exc:
-            raise SourceChangedError(SOURCE_CHANGED_MESSAGE) from exc
-        if not self._matches_snapshot(fd_stat) or not self._matches_snapshot(path_stat) or not self._matches_snapshot(original_stat):
-            raise SourceChangedError(SOURCE_CHANGED_MESSAGE)
-        return True
+                path_stat = os.stat(self.path, follow_symlinks=True)
+                original_stat = (None if self.original_path == self.path else
+                                 os.stat(self.original_path, follow_symlinks=True))
+            except OSError as exc:
+                self._invalidate(exc)
+            if (not self._matches_snapshot(fd_stat) or not statmod.S_ISREG(fd_stat.st_mode)
+                    or not self._matches_snapshot(path_stat) or not statmod.S_ISREG(path_stat.st_mode)
+                    or (original_stat is not None and
+                        (not self._matches_snapshot(original_stat) or not statmod.S_ISREG(original_stat.st_mode)))):
+                self._invalidate()
+            return True
 
     def changed_on_disk(self) -> bool:
         try:
@@ -181,12 +219,19 @@ class ByteSource:
     def verified_clone(self) -> "ByteSource":
         """Open a new read-only descriptor only if it is the same source snapshot."""
         self.verify_unchanged()
-        clone = ByteSource(self.original_path)
+        try:
+            clone = ByteSource(self.original_path)
+        except (OSError, ValueError, SourceChangedError) as exc:
+            self._invalidate(exc)
         try:
             if clone.snapshot.identity_tuple() != self.snapshot.identity_tuple():
-                raise SourceChangedError(SOURCE_CHANGED_MESSAGE)
+                self._invalidate()
             clone.verify_unchanged()
+            self.verify_unchanged()
             return clone
+        except SourceChangedError as exc:
+            clone.close()
+            self._invalidate(exc)
         except BaseException:
             clone.close()
             raise

@@ -7,7 +7,7 @@ from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QFont, QFontDat
 from PyQt6.QtWidgets import (QApplication,QDialog,QFileDialog,QFontDialog,QHBoxLayout,QLabel,QLineEdit,QMainWindow,QMessageBox,
     QPushButton,QSizePolicy,QToolButton,QToolBar,QVBoxLayout,QWidget,QInputDialog,QProgressDialog,QSplitter,QMenu,QFrame)
 from . import APP_NAME, APP_VERSION, APP_ID, APPSTREAM_ID, ORGANISATION, ORGANISATION_DOMAIN, REPOSITORY_URL, ISSUES_URL
-from .byte_source import ByteSource, SOURCE_CHANGED_MESSAGE
+from .byte_source import ByteSource, SourceChangedError, SOURCE_CHANGED_MESSAGE
 from .search_engine import find_forward, find_backward, find_all, parse_hex_pattern, encode_text_pattern
 from .signatures import identify_source
 from .formatting import human_size
@@ -49,6 +49,8 @@ class SearchWorker(QObject):
                 result=find_forward(s,self.pattern,self.start,cancelled=cancel) if self.direction=="forward" else find_backward(s,self.pattern,self.start,cancelled=cancel)
                 if not cancel(): s.verify_unchanged()
             self.done.emit(result,len(self.pattern))
+        except SourceChangedError as e:
+            self.source.mark_invalid(); self.failed.emit(str(e))
         except Exception as e: self.failed.emit(str(e))
 
 
@@ -68,6 +70,8 @@ class AnalysisWorker(QObject):
                 else: raise ValueError(f"Unknown analysis kind: {self.kind}")
                 if not cancel(): source.verify_unchanged()
             self.done.emit(self.kind,result)
+        except SourceChangedError as exc:
+            self.source.mark_invalid(); self.failed.emit(self.kind,str(exc))
         except Exception as exc: self.failed.emit(self.kind,str(exc))
 
 
@@ -80,11 +84,17 @@ class CompareWorker(QObject):
             cancel=lambda:getattr(self,"cancelled",lambda:False)() or QThread.currentThread().isInterruptionRequested()
             if cancel(): raise InterruptedError("Cancelled")
             report=lambda done,total:self.progress.emit(int(done),int(total))
+            a=b=None
             with self.primary_source.verified_clone() as a, self.compared_source.verified_clone() as b:
                 result=compare_two(a,b,max_ranges=self.index_limit,cancelled=cancel,progress=report)
                 if not cancel():
                     a.verify_unchanged(); b.verify_unchanged()
             self.done.emit(result)
+        except SourceChangedError as exc:
+            if exc.source is not None:
+                if exc.source is a or exc.source is self.primary_source: self.primary_source.mark_invalid()
+                if exc.source is b or exc.source is self.compared_source: self.compared_source.mark_invalid()
+            self.failed.emit(str(exc))
         except Exception as exc: self.failed.emit(str(exc))
 
 
@@ -164,6 +174,9 @@ class FilePane(QWidget):
         self.window=window
         self.view=view
         self.source=None
+        self._source_stale=False
+        self._signature_cached=False
+        self._signature=None
         self.role=str(role)
         self.bookmark_fingerprint=None
         self.last_pattern=None
@@ -194,6 +207,7 @@ class FilePane(QWidget):
         self.search_bar.findAllRequested.connect(lambda mode,text:window.find_all_from_pane(self,mode,text))
         self.view.cursorChanged.connect(lambda *_:window._pane_cursor_changed(self))
         self.view.selectionChanged.connect(lambda *_:window._pane_cursor_changed(self))
+        self.view.sourceReadFailed.connect(window._source_read_failed)
         self.view.installEventFilter(window)
 
     def set_role(self, role):
@@ -204,6 +218,8 @@ class FilePane(QWidget):
 
     def set_source(self, source):
         self.source=source
+        self._source_stale=False
+        self._signature_cached=False; self._signature=None
         self.view.set_source(source)
         self.path_label.set_path(source.path if source else None)
 
@@ -1109,6 +1125,11 @@ class BeespectorWindow(QMainWindow):
             if dialog is not None: dialog.set_rows([],"")
         bookmarks=getattr(pane,"bookmarks_d",None)
         if bookmarks is not None: bookmarks.set_bookmarks([])
+        inspector=getattr(pane,"inspector_d",None)
+        if inspector is not None: inspector.set_values("—",{})
+        for attr in ("checksum_d","entropy_d"):
+            dialog=getattr(pane,attr,None)
+            if dialog is not None: dialog.set_text("")
         if hide:
             for attr in ("goto_d","info_d","inspector_d","findall_d","strings_d","runs_d","bookmarks_d","checksum_d","entropy_d"):
                 dialog=getattr(pane,attr,None)
@@ -1126,7 +1147,7 @@ class BeespectorWindow(QMainWindow):
             pane.search_bar.focus_entry()
 
     def search_from_pane(self,pane,mode,text,direction):
-        if pane is None or pane.source is None or self._search_thread: return
+        if pane is None or pane.source is None or pane._source_stale or self._search_thread: return
         self._activate_pane(pane)
         pattern=self._pattern_for(mode,text)
         if not pattern: return
@@ -1427,7 +1448,7 @@ class BeespectorWindow(QMainWindow):
 
     def show_info(self):
         pane=self._active_pane or self._primary_pane
-        if pane and pane.source:
+        if pane and pane.source and not pane._source_stale:
             pane.info_d.set_source(pane.source); self._refresh_pane_dialog_titles(pane); pane.info_d.show(); pane.info_d.raise_(); pane.info_d.activateWindow()
     def show_goto(self):
         pane=self._active_pane or self._primary_pane
@@ -1529,14 +1550,20 @@ class BeespectorWindow(QMainWindow):
     def show_selection_inspector(self):
         pane=self._active_pane or self._primary_pane
         if pane is None or pane.source is None: return
-        self._update_inspector(pane); self._refresh_pane_dialog_titles(pane); pane.inspector_d.show(); pane.inspector_d.raise_(); pane.inspector_d.activateWindow()
+        if not self._update_inspector(pane): return
+        self._refresh_pane_dialog_titles(pane); pane.inspector_d.show(); pane.inspector_d.raise_(); pane.inspector_d.activateWindow()
     def _update_inspector_if_visible(self):
         pane=self._active_pane or self._primary_pane
         if pane is not None and hasattr(pane,"inspector_d") and pane.inspector_d.isVisible(): self._update_inspector(pane)
     def _update_inspector(self,pane=None):
         pane=pane or self._active_pane or self._primary_pane
         if pane is None or pane.source is None: return
-        a,b=pane.view.selection_range(); length=b-a; data=pane.source.read(a,min(length,256)); pane.inspector_d.set_values(self._status_offset(a),selection_interpretation(data,length))
+        a,b=pane.view.selection_range(); length=b-a
+        try: data=pane.source.read(a,min(length,256))
+        except SourceChangedError:
+            self._source_read_failed(pane.source); return False
+        pane.inspector_d.set_values(self._status_offset(a),selection_interpretation(data,length))
+        return True
 
     def find_all_current(self):
         pane=self._active_pane or self._primary_pane
@@ -1559,7 +1586,7 @@ class BeespectorWindow(QMainWindow):
 
     def _launch_analysis(self,kind,args,pane=None):
         pane=pane or self._active_pane or self._primary_pane
-        if pane is None or pane.source is None or self._analysis_thread: return
+        if pane is None or pane.source is None or pane._source_stale or self._analysis_thread: return
         self._analysis_target_pane=pane; self._analysis_source=pane.source; self._analysis_context={"kind":kind,**dict(args)}; self.statusBar().showMessage(f"Analysing {pane.role}…")
         worker=AnalysisWorker(pane.source,kind,args); job=Job(self,worker,self._analysis_done,self._analysis_failed,self._analysis_clear); self._analysis_thread=job; self._analysis_worker=worker; job.start()
     def _analysis_done(self,kind,result):
@@ -1587,7 +1614,8 @@ class BeespectorWindow(QMainWindow):
             if result is None: return
             ctx=getattr(self,"_analysis_context",{}); a=ctx.get("start",0); length=ctx.get("length",0); value=float(result); text=f"{pane.role}: {pane.source.path.name if pane.source else ''}\nRange start: {self._status_offset(a)}\nLength: {length:,} bytes\nEntropy: {value:.4f} bits/byte\n\n{entropy_description(value)}\n\nHigh entropy does not prove encryption; compressed data can look similar."; pane.entropy_d.set_text(text); self._refresh_pane_dialog_titles(pane); pane.entropy_d.show(); pane.entropy_d.raise_()
     def _analysis_failed(self,kind,msg):
-        if msg==SOURCE_CHANGED_MESSAGE: self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return
+        if msg==SOURCE_CHANGED_MESSAGE:
+            self._check_external(); self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return
         self.statusBar().showMessage("Analysis failed",3000); QMessageBox.warning(self,"Analysis Failed",msg)
     def _analysis_clear(self):
         self._analysis_thread=None; self._analysis_worker=None; self._analysis_target_pane=None; self._analysis_source=None
@@ -1629,18 +1657,22 @@ class BeespectorWindow(QMainWindow):
     def export_selection(self):
         pane=self._active_pane or self._primary_pane
         if pane is None or pane.source is None: return
+        origin=pane.source
         start,end=pane.view.selection_range(); length=end-start
         if length <= 0: return
         target,_=QFileDialog.getSaveFileName(None,"Export Selected Bytes")
-        if not target: return
+        if not target or pane not in (self._primary_pane,self._compared_pane) or pane.source is not origin: return
         progress=QProgressDialog(f"Exporting selected bytes from {pane.role}…","Cancel",0,1000,self); progress.setWindowModality(Qt.WindowModality.WindowModal); progress.setMinimumDuration(300); progress.setAutoReset(False); progress.setAutoClose(False)
         def on_progress(done,total):
             progress.setValue(1000 if total==0 else int((done/total)*1000)); QApplication.processEvents()
+            if pane not in (self._primary_pane,self._compared_pane) or pane.source is not origin:
+                raise InterruptedError("Source no longer bound")
         self._exporting=True
         try:
-            export_range(pane.source,start,length,target,progress=on_progress,cancelled=progress.wasCanceled,protected_sources=_open_sources)
+            export_range(origin,start,length,target,progress=on_progress,cancelled=progress.wasCanceled,protected_sources=_open_sources)
             progress.setValue(1000); self.statusBar().showMessage(f"Exported {length:,} bytes from {pane.role}",4000)
         except InterruptedError: self.statusBar().showMessage("Export cancelled",2500)
+        except SourceChangedError: self._source_read_failed(origin)
         except Exception as exc: QMessageBox.warning(self,"Export Failed",str(exc))
         finally: self._exporting=False; progress.close()
 
@@ -1745,7 +1777,7 @@ class BeespectorWindow(QMainWindow):
 
     def _compare_failed(self,msg):
         if msg==SOURCE_CHANGED_MESSAGE:
-            self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); self._clear_compare_result(); self._set_compare_state("Comparison discarded — reload/reopen file changed on disk."); self._update_enabled(); return
+            self._check_external(); self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); self._clear_compare_result(); self._set_compare_state("Comparison discarded — reload/reopen file changed on disk."); self._update_enabled(); return
         self.statusBar().showMessage("Comparison failed",3000); self._clear_compare_result(); self._set_compare_state("Comparison failed — Secondary file remains loaded."); self._update_enabled(); QMessageBox.warning(self,"Comparison Failed",msg)
     def _compare_clear(self):
         self._compare_thread=None; self._compare_worker=None; self._compare_job_sources=None
@@ -1800,7 +1832,7 @@ class BeespectorWindow(QMainWindow):
     def _comparison_valid(self):
         if self._compare_result is None or not self.source or not self._compare_source: return False
         if self.source.changed_on_disk() or self._compare_source.changed_on_disk():
-            self._clear_compare_result(); self._update_enabled(); self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return False
+            self._check_external(); self._clear_compare_result(); self._update_enabled(); self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return False
         return True
 
     def show_compare_summary(self):
@@ -1822,7 +1854,8 @@ class BeespectorWindow(QMainWindow):
             if item.start>cur: self.go_to_difference(item.start); return
         if not r.truncated and r.ranges:
             self.go_to_difference(r.ranges[0].start); return
-        found=find_next_difference_start(self.source,self._compare_source,cur,wrap=True)
+        try: found=find_next_difference_start(self.source,self._compare_source,cur,wrap=True)
+        except SourceChangedError as exc: self._source_read_failed(exc.source); return
         if found is not None: self.go_to_difference(found)
     def previous_difference(self):
         if not self._comparison_valid(): return
@@ -1831,11 +1864,12 @@ class BeespectorWindow(QMainWindow):
             for item in reversed(r.ranges):
                 if item.start<cur: self.go_to_difference(item.start); return
             if not r.truncated and r.ranges: self.go_to_difference(r.ranges[-1].start); return
-        found=find_previous_difference_start(self.source,self._compare_source,cur,wrap=True)
+        try: found=find_previous_difference_start(self.source,self._compare_source,cur,wrap=True)
+        except SourceChangedError as exc: self._source_read_failed(exc.source); return
         if found is not None: self.go_to_difference(found)
 
     def _launch_search_for(self,pane,pattern,direction,start):
-        if pane is None or pane.source is None or self._search_thread: return
+        if pane is None or pane.source is None or pane._source_stale or self._search_thread: return
         self._search_target_pane=pane; self._search_source=pane.source; self.statusBar().showMessage(f"Searching {pane.role}…")
         worker=SearchWorker(pane.source,bytes(pattern),int(start),direction); job=Job(self,worker,self._search_done,self._search_failed,self._search_clear); self._search_thread=job; self._search_worker=worker; job.start()
     def repeat_find(self,direction):
@@ -1854,7 +1888,8 @@ class BeespectorWindow(QMainWindow):
         else:
             pane.view.set_selection(int(result),int(length)); pane.view.center_on_offset(int(result)); self._activate_pane(pane); self.statusBar().showMessage(f"{pane.role} match at 0x{int(result):X}",3000)
     def _search_failed(self,msg):
-        if msg==SOURCE_CHANGED_MESSAGE: self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return
+        if msg==SOURCE_CHANGED_MESSAGE:
+            self._check_external(); self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000); return
         self.statusBar().showMessage("Search failed",3000); QMessageBox.warning(self,"Search Failed",msg)
     def _search_clear(self):
         self._search_thread=None; self._search_worker=None; self._search_target_pane=None; self._search_source=None
@@ -1864,23 +1899,49 @@ class BeespectorWindow(QMainWindow):
         self._search_clear()
 
     def _update_position(self,*_):
+        if self._closing: return
         pane=self._active_pane or self._primary_pane
         if pane is None or pane.source is None:
             self.sig_label.setText("No file"); self.size_label.clear(); self.pos_label.setText("Offset —"); return
         a,b=pane.view.selection_range(); count=max(0,b-a)
-        sig=identify_source(pane.source); self.sig_label.setText(f"{pane.role} — Likely: {sig.name}" if sig else f"{pane.role} — Likely type: unknown")
+        try:
+            pane.source.verify_unchanged()
+            if not pane._signature_cached:
+                pane._signature=identify_source(pane.source)
+                pane.source.verify_unchanged()
+                pane._signature_cached=True
+        except SourceChangedError:
+            self._source_read_failed(pane.source)
+            self.sig_label.setText(f"{pane.role} changed on disk — Reload required")
+            self.size_label.clear(); self.pos_label.setText("Offset —")
+            return
+        sig=pane._signature; self.sig_label.setText(f"{pane.role} — Likely: {sig.name}" if sig else f"{pane.role} — Likely type: unknown")
         self.size_label.setText(human_size(pane.source.size)); self.pos_label.setText(f"{pane.role} | Offset {self._status_offset(pane.view.cursor_offset)} | Selected {count:,} byte{'s' if count!=1 else ''}"); self._update_inspector_if_visible()
+    def _source_read_failed(self, source):
+        if self._closing or source is None: return
+        pane=next((p for p in (self._primary_pane,self._compared_pane)
+                   if p is not None and p.source is source),None)
+        if pane is None or pane._source_stale: return
+        source.mark_invalid()
+        pane._source_stale=True
+        pane._signature_cached=False; pane._signature=None
+        pane.bookmark_fingerprint=None; pane.last_pattern=None
+        pane.view.invalidate_source_data()
+        self._reset_pane_dialogs(pane)
+        self._cancel_search(); self._cancel_analysis(); self._cancel_compare()
+        self._clear_compare_result(); self._update_enabled()
+        self.sig_label.setText(f"{pane.role} changed on disk — Reload required")
+        self.statusBar().showMessage(SOURCE_CHANGED_MESSAGE,5000)
+        self._external_warned=True
+
     def _check_external(self):
         changed=[]
         for pane in (self._primary_pane,self._compared_pane):
-            if pane is not None and pane.source is not None and pane.source.changed_on_disk():
+            if pane is not None and pane.source is not None and (pane._source_stale or pane.source.changed_on_disk()):
                 changed.append(pane.role)
-                if not getattr(pane,"_source_stale",False):
-                    pane._source_stale=True; self._reset_pane_dialogs(pane)
-            elif pane is not None: pane._source_stale=False
+                self._source_read_failed(pane.source)
         if changed:
-            self._cancel_search(); self._cancel_analysis(); self._cancel_compare(); self._clear_compare_result(); self._update_enabled()
-            self.sig_label.setText(f"{' / '.join(changed)} changed on disk — Reload required"); self._external_warned=True
+            self.sig_label.setText(f"{' / '.join(changed)} changed on disk — Reload required")
         elif self._external_warned:
             self._external_warned=False; self._update_position()
 

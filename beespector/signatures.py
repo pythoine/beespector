@@ -371,8 +371,8 @@ def _extension_for(path: object) -> str:
         return ""
 
 
-def identify_source(source) -> Signature | None:
-    """Identify a ByteSource-like object using bounded targeted reads.
+def identify_source_match(source) -> tuple[Signature, int] | None:
+    """Return the winning signature and its actual absolute byte offset.
 
     Unlike likely_signature(), this can recognise fixed non-zero offsets and the
     DMG/VHD EOF-relative trailers without loading the file.  Only conservative auto_detect
@@ -412,13 +412,19 @@ def identify_source(source) -> Signature | None:
                 goff = size + sig.guard_offset if sig.guard_offset < 0 else sig.guard_offset
                 if goff < 0 or goff + len(sig.guard) > size or cache.get(goff, b"")[:len(sig.guard)] != sig.guard:
                     continue
-            found.append((sig, nominal))
+            found.append((sig, off))
             break
     if not found:
         return None
     # Specific magic wins. Extension is a tie-breaker for container families that
     # deliberately share the same bytes (ZIP-based formats, CAFEBABE ambiguity).
-    return max((s for s, _ in found), key=lambda s: (_specificity(s), 1 if ext and ext in s.extensions else 0, len(s.pattern), s.name))
+    return max(found, key=lambda match: (_specificity(match[0]), 1 if ext and ext in match[0].extensions else 0, len(match[0].pattern), match[0].name))
+
+
+def identify_source(source) -> Signature | None:
+    """Preserve the signature-only API for existing callers."""
+    match = identify_source_match(source)
+    return match[0] if match else None
 
 
 def offset_text(sig: Signature) -> str:
